@@ -7,7 +7,6 @@ const byId = id => document.getElementById(id);
 const canvas = byId('trace');
 const files = [];
 const format = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
-const overlayLimit = 12;
 let current;
 let samples;
 let visibleTraces = [];
@@ -130,15 +129,16 @@ function renderSweeps() {
     button.setAttribute('aria-label', `Sweep ${index + 1}`);
     button.setAttribute('aria-pressed', String(index === sweep));
     button.addEventListener('click', () => activateSweep(index));
-    const include = document.createElement('input');
-    include.type = 'checkbox';
-    include.className = 'include-sweep';
-    include.checked = !excluded.has(index);
-    include.setAttribute('aria-label', `Include sweep ${index + 1} in analysis`);
-    include.addEventListener('change', () => {
-      if (include.checked) excluded.delete(index);
-      else excluded.add(index);
-      row.classList.toggle('excluded', !include.checked);
+    const exclude = document.createElement('button');
+    exclude.type = 'button';
+    exclude.className = 'exclude-sweep';
+    updateExcludeButton(exclude, index, excluded.has(index));
+    exclude.addEventListener('click', () => {
+      const remove = !excluded.has(index);
+      if (remove) excluded.add(index);
+      else excluded.delete(index);
+      row.classList.toggle('excluded', remove);
+      updateExcludeButton(exclude, index, remove);
       updateInclusion();
       runAnalysis();
     });
@@ -147,22 +147,27 @@ function renderSweeps() {
     check.className = 'overlay-sweep';
     check.checked = overlays.has(index);
     check.setAttribute('aria-label', `Overlay sweep ${index + 1}`);
-    check.disabled = !check.checked && overlays.size >= overlayLimit;
     check.addEventListener('change', () => {
       if (check.checked) overlays.add(index);
       else overlays.delete(index);
       updateOverlays();
       renderSweep();
     });
-    row.append(button, include, check);
+    row.append(button, exclude, check);
     content.append(row);
   });
   list.replaceChildren(content);
   list.scrollTop = scrollTop;
   byId('sweep-headings').hidden = false;
-  byId('sweep-help').textContent = 'Uncheck Include to exclude a sweep from analysis.';
+  byId('sweep-help').textContent = 'Exclude removes a sweep from analysis.';
   updateInclusion();
   updateOverlays();
+}
+
+function updateExcludeButton(button, index, excluded) {
+  const action = excluded ? 'Include' : 'Exclude';
+  button.textContent = action;
+  button.setAttribute('aria-label', `${action} sweep ${index + 1}`);
 }
 
 function updateInclusion() {
@@ -186,10 +191,10 @@ function updateOverlays() {
   const boxes = byId('sweep-list').querySelectorAll('.overlay-sweep');
   boxes.forEach((box, index) => {
     box.checked = overlays.has(index);
-    box.disabled = !box.checked && overlays.size >= overlayLimit;
   });
+  byId('overlay-all').hidden = overlays.size === boxes.length;
   byId('clear-overlays').hidden = !overlays.size;
-  byId('clear-overlays').textContent = `Clear overlays (${overlays.size}/${overlayLimit})`;
+  byId('clear-overlays').textContent = `Clear overlays (${overlays.size})`;
 }
 
 function activateSweep(index) {
@@ -327,23 +332,29 @@ byId('channel').addEventListener('change', event => {
 });
 byId('include-all').addEventListener('click', () => {
   current.excluded.clear();
-  for (const row of byId('sweep-list').children) {
+  Array.from(byId('sweep-list').children).forEach((row, index) => {
     row.classList.remove('excluded');
-    row.querySelector('.include-sweep').checked = true;
-  }
+    updateExcludeButton(row.querySelector('.exclude-sweep'), index, false);
+  });
   updateInclusion();
-  byId('sweep-list').children[current.sweep].querySelector('.include-sweep').focus();
+  byId('sweep-list').children[current.sweep].querySelector('.exclude-sweep').focus();
   runAnalysis();
+});
+byId('overlay-all').addEventListener('click', () => {
+  current.recording.sweeps.forEach((_, index) => current.overlays.add(index));
+  updateOverlays();
+  byId('clear-overlays').focus();
+  renderSweep();
 });
 byId('clear-overlays').addEventListener('click', () => {
   current.overlays.clear();
   updateOverlays();
+  byId('overlay-all').focus();
   renderSweep();
-  byId('sweep-list').children[current.sweep].firstElementChild.focus();
 });
 byId('sweep-list').addEventListener('keydown', event => {
   const shift = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-  if (!shift || event.target.tagName !== 'BUTTON') return;
+  if (!shift || event.target.tagName !== 'BUTTON' || event.target.classList.contains('exclude-sweep')) return;
   event.preventDefault();
   const next = current.sweep + shift;
   if (next >= 0 && next < current.recording.sweeps.length) activateSweep(next);

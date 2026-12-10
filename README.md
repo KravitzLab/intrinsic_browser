@@ -6,7 +6,7 @@ A browser-based viewer for whole-cell patch-clamp recordings. Open local Axon Bi
 
 Choose or drop one or more ABF files, or click **Try sample data** to open a synthetic current-step recording. Select a sweep to inspect it, and use the checkboxes to overlay other sweeps. Drag across the plot to zoom, or use the zoom buttons. The overview and CSV use the active sweep and channel.
 
-Use the **Include** column to remove sweeps from the F–I curve, passive measurements and analysis CSV. Inclusion is tracked per recording and starts with all sweeps included. **Overlay** and raw sweep export remain available for excluded sweeps so you can inspect them. **Include all** restores the full sweep set.
+Use the **Exclude** button to remove sweeps from the F–I curve, passive measurements and analysis CSV. Inclusion is tracked per recording and starts with all sweeps included. **Overlay** and raw sweep export remain available for excluded sweeps so you can inspect them. Click **Include** to restore one sweep or **Include all** to restore the full sweep set. **Overlay all** displays every sweep.
 
 Baseline voltage and RMS noise use the command preamble when available and up to the first 100 ms otherwise. Sweep overview identifies the window and shows the command holding current when available. QC displays the selected voltage channel, or the first voltage channel when inspecting a non-voltage trace.
 
