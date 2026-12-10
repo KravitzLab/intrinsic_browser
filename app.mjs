@@ -1,6 +1,6 @@
-import { readAbf } from './abf.mjs';
+import { readAbf } from './abf.mjs?v=0.5.0';
 import { createPlot } from './plot.mjs';
-import { analyzeStep, baselineQc, currentSteps, detectSpikes, voltageScale } from './analysis.mjs';
+import { analyzeStep, baselineQc, currentSteps, detectSpikes, voltageScale } from './analysis.mjs?v=0.5.0';
 import { fiPlot } from './fi-plot.mjs';
 
 const byId = id => document.getElementById(id);
