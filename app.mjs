@@ -1,7 +1,7 @@
 import { readAbf } from './abf.mjs?v=0.5.0';
 import { createPlot } from './plot.mjs';
 import { afterhyperpolarization, analyzeStep, baselineQc, currentSteps, detectSpikes, spikeShape, voltageScale } from './analysis.mjs?v=0.6.0';
-import { fiPlot } from './fi-plot.mjs';
+import { fiPlot } from './fi-plot.mjs?v=0.6.1';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('trace');
@@ -74,7 +74,7 @@ function renderSweep() {
   range = [0, fullDuration];
   renderSpikes();
   renderPlot();
-  if (fiRows.length) byId('fi-chart').replaceChildren(fiPlot(fiRows, sweep));
+  if (fiRows.length) byId('fi-chart').replaceChildren(fiPlot(fiRows, sweep, activateSweep));
 
   let count = 0;
   let sum = 0;
@@ -459,7 +459,7 @@ function showFiResults(rows) {
     : valid.length ? 'No spikes detected within the valid steps.' : 'No steps have a complete voltage trace.';
   const missing = valid.length < rows.length ? ` ${rows.length - valid.length} steps contain missing samples.` : '';
   byId('step-summary').textContent = `${firingSummary}${missing} Passive measurements use nonspiking hyperpolarizing steps. Fit R² describes the membrane time constant fit.`;
-  byId('fi-chart').replaceChildren(fiPlot(rows, current.sweep));
+  byId('fi-chart').replaceChildren(fiPlot(rows, current.sweep, activateSweep));
   const table = document.createDocumentFragment();
   for (const row of rows) {
     const tr = document.createElement('tr');

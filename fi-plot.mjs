@@ -7,7 +7,7 @@ function svgElement(name, attributes, text) {
   return element;
 }
 
-export function fiPlot(rows, activeSweep) {
+export function fiPlot(rows, activeSweep, onSelectSweep = () => {}) {
   rows = rows.filter(row => Number.isFinite(row.rate));
   const figure = svgElement('svg', {
     viewBox: '0 0 420 228', role: 'img',
@@ -51,10 +51,19 @@ export function fiPlot(rows, activeSweep) {
   figure.append(svgElement('polyline', { points: points.join(' '), fill: 'none', stroke: '#7963df', 'stroke-width': 2 }));
   for (const row of rows) {
     const active = row.sweep === activeSweep;
+    const label = `Sweep ${row.sweep + 1}: ${number(row.deltaPa)} pA, ${number(row.rate)} Hz. Select to view this sweep.`;
     const circle = svgElement('circle', {
       cx: x(row.deltaPa), cy: y(row.rate), r: active ? 5 : 3, fill: active ? 'var(--spike)' : 'var(--accent)',
+      role: 'button', tabindex: '0', 'aria-label': label,
     });
-    circle.append(svgElement('title', {}, `Sweep ${row.sweep + 1}: ${number(row.deltaPa)} pA, ${number(row.rate)} Hz`));
+    circle.style.cursor = 'pointer';
+    circle.append(svgElement('title', {}, label));
+    circle.addEventListener('click', () => onSelectSweep(row.sweep));
+    circle.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      onSelectSweep(row.sweep);
+    });
     figure.append(circle);
   }
   return figure;
