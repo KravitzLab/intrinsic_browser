@@ -437,17 +437,7 @@ byId('export-analysis').addEventListener('click', () => {
   downloadCsv(csv, `${current.name.replace(/\.abf$/i, '')}_ch-${current.channel + 1}_current_clamp.csv`);
 });
 
-const settings = byId('settings');
-const appearance = byId('appearance');
-const themeRoot = document.documentElement;
-appearance.value = themeRoot.dataset.theme ?? 'light';
-byId('open-settings').addEventListener('click', () => settings.showModal());
-byId('close-settings').addEventListener('click', () => settings.close());
-appearance.addEventListener('change', () => {
-  themeRoot.dataset.theme = appearance.value;
-  try { localStorage.setItem('intrinsic-browser-theme', appearance.value); } catch {
-    // The current page still uses the selected theme.
-  }
+byId('appearance').addEventListener('change', () => {
   if (current) renderPlot();
   else plot();
 });

@@ -37,7 +37,8 @@
 body { margin: 0; }
 .top { background: #1b2433; color: #eef2fa; }
 main { width: min(100% - 40px, 1370px); margin-inline: auto; }
-.header-inner { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 12px; min-height: 64px; padding: 7px 16px; }
+.header-inner { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 64px; padding: 7px 16px; }
+.header-left { display: flex; align-items: center; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand-icon { display: block; width: 43px; height: 43px; }
 h1, h2, p, dl, dd { margin: 0; }
@@ -123,7 +124,8 @@ dd { margin-top: 3px; font-size: 15px; font-weight: 650; font-variant-numeric: t
 
 :root[data-theme="dark"] #notice { color: #ff9ba8; }
 @media (max-width: 640px) {
-  .header-inner { grid-template-columns: auto 1fr; gap: 5px 8px; padding: 6px 12px; }
+  .header-inner { grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 6px 12px; }
+  .header-left { gap: 8px; }
   .brand-icon { width: 33px; height: 33px; }
   h1 { font-size: 21px; }
   .header-right { grid-column: 1 / -1; font-size: 11px; }
