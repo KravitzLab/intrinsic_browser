@@ -1,5 +1,11 @@
 # Intrinsic Browser
 
+<p align="center">
+  <a href="https://kravitzlab.github.io/intrinsic_browser/">
+    <img src="https://img.shields.io/badge/Launch-Intrinsic%20Browser-4f43a8?style=for-the-badge" alt="Launch Intrinsic Browser">
+  </a>
+</p>
+
 A browser-based viewer for whole-cell patch-clamp recordings. Open local Axon Binary Format (ABF) files, inspect acquired channels, compare sweeps, and download a sweep as CSV. Recording data are processed in the browser.
 
 ## Use it
