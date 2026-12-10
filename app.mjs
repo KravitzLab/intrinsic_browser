@@ -706,13 +706,16 @@ async function runAnalysis() {
     }
     if (plan) showFiResults(rows);
     else {
+      fiRows = rows;
+      sweepRows = rows;
       spikeRows = rows.flatMap(row => row.spikeRows);
       updateSpikeExport();
       updateSpikeOverviewFromEvents(spikeRows);
       renderDataTable();
+      byId('export-analysis').disabled = false;
       const included = rows.length;
       byId('spike-summary').textContent = `Detected ${format.format(spikeRows.length)} spikes across ${format.format(included)} included sweeps.`;
-      byId('step-summary').textContent = 'No supported current-step command found. Spike detection is available for the full sweep; use the Data table tab to view or export measurements.';
+      byId('step-summary').textContent = 'No supported current-step command found. Sweep-wide spike and rate results are available in the Data table tab.';
     }
   } catch (error) {
     if (revision === analysisRevision) byId('step-summary').textContent = 'Analysis failed: ' + error.message;
@@ -721,7 +724,7 @@ async function runAnalysis() {
 
 byId('export-analysis').addEventListener('click', () => {
   const [threshold, peak] = getSpikeSettings();
-  const epoch = '"' + selectedStep().label.replaceAll('"', '""') + '"';
+  const epoch = '"' + (selectedStep()?.label ?? 'Full sweep').replaceAll('"', '""') + '"';
   const csv = ['sweep,epoch,threshold_mV_per_ms,min_peak_mV,step_pA,duration_s,spikes,rate_Hz,peak_instantaneous_rate_Hz,mean_isi_ms,min_isi_ms,input_resistance_MOhm,time_constant_ms,time_constant_r2,sag_ratio,mean_spike_height_mV,mean_spike_half_width_ms,mean_spike_rise_ms,mean_spike_decay_ms,mean_fast_ahp_depth_mV,mean_upstroke_mV_per_ms,mean_downstroke_mV_per_ms,medium_ahp_delta_mV,medium_ahp_time_ms,slow_ahp_delta_mV,slow_ahp_time_ms\n'];
   for (const row of fiRows) {
     const measures = [row.count, row.rate, row.peakRateHz, row.meanIsiMs, row.minIsiMs,
