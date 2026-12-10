@@ -2,6 +2,7 @@ import { readAbf } from './abf.mjs?v=0.5.0';
 import { createPlot } from './plot.mjs';
 import { afterhyperpolarization, analyzeStep, baselineQc, currentSteps, detectSpikes, frequencyCurrentSummary, spikeShape, voltageScale } from './analysis.mjs?v=0.6.2';
 import { fiPlot } from './fi-plot.mjs?v=0.6.1';
+import { spikeEventRows, spikeTableCsv } from './spike-table.mjs?v=0.6.3';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('trace');
@@ -16,6 +17,7 @@ let busy = false;
 let spikes = [];
 let stepPlans = [];
 let fiRows = [];
+let spikeRows = [];
 let analysisRevision = 0;
 
 const plot = createPlot(canvas, setRange);
@@ -411,9 +413,12 @@ function getSpikeSettings() {
 
 function clearAnalysis() {
   fiRows = [];
+  spikeRows = [];
   byId('fi-results').hidden = true;
   byId('feature-results').hidden = true;
   byId('export-analysis').disabled = true;
+  byId('export-spikes').disabled = true;
+  byId('export-spikes').textContent = 'Download spike table CSV';
   const scale = voltageScale(current.recording.channels[current.channel].unit);
   byId('step-summary').textContent = selectedStep()
     ? 'Shading marks the selected command epoch. Firing rate counts peaks within that epoch.'
@@ -452,6 +457,8 @@ byId('show-spikes').addEventListener('change', renderPlot);
 
 function showFiResults(rows) {
   fiRows = rows;
+  spikeRows = rows.flatMap(row => row.spikeRows);
+  updateSpikeExport();
   const summary = frequencyCurrentSummary(rows);
   for (const [id, value, unit] of [
     ['rheobase-summary', summary.rheobasePa, 'pA'],
@@ -502,14 +509,22 @@ function showFiResults(rows) {
   byId('export-analysis').disabled = false;
 }
 
+function updateSpikeExport() {
+  byId('export-spikes').disabled = !spikeRows.length;
+  byId('export-spikes').textContent = spikeRows.length
+    ? `Download spike table CSV (${format.format(spikeRows.length)})`
+    : 'Download spike table CSV';
+}
+
 async function runAnalysis() {
   const revision = ++analysisRevision;
   clearAnalysis();
   const { recording, channel } = current;
   const plan = selectedStep();
   const scale = voltageScale(recording.channels[channel].unit);
-  if (!plan || !scale) return;
-  const steps = plan.rows.filter(step => !current.excluded.has(step.sweep));
+  if (!scale) return;
+  const steps = plan ? plan.rows.filter(step => !current.excluded.has(step.sweep))
+    : recording.sweeps.map((_, sweep) => ({ sweep })).filter(step => !current.excluded.has(step.sweep));
   if (!steps.length) {
     byId('step-summary').textContent = 'Include at least one sweep to run current-clamp analysis.';
     return;
@@ -527,13 +542,22 @@ async function runAnalysis() {
       }
       const voltage = recording.readSweep(step.sweep, channel);
       const detected = detectSpikes(voltage, recording.rate, scale, ...settings);
-      const row = analyzeStep(voltage, detected, step, recording.rate, scale);
-      const evoked = detected.filter(spike => spike.peak >= step.start && spike.peak < step.end);
+      const row = plan
+        ? analyzeStep(voltage, detected, step, recording.rate, scale)
+        : { sweep: step.sweep, deltaPa: NaN, duration: voltage.length / recording.rate, count: detected.length, rate: detected.length / (voltage.length / recording.rate) };
+      const shapesAll = spikeShape(voltage, detected, recording.rate, scale);
+      row.spikeRows = spikeEventRows({
+        recording: current.name, sweep: step.sweep, spikes: detected, shapes: shapesAll,
+        rate: recording.rate, step: plan ? step : null, epoch: plan?.label ?? '',
+      });
+      const evokedIndices = plan ? detected.map((spike, index) => ({ spike, index }))
+        .filter(({ spike }) => spike.peak >= step.start && spike.peak < step.end).map(({ index }) => index) : [];
+      const evoked = evokedIndices.map(index => detected[index]);
+      const shapes = evokedIndices.map(index => shapesAll[index]);
       const isis = evoked.slice(1).map((spike, index) => (spike.peak - evoked[index].peak) * 1000 / recording.rate);
-      row.minIsiMs = isis.length ? Math.min(...isis) : NaN;
+      row.minIsiMs = isis.length ? isis.reduce((min, value) => Math.min(min, value), Infinity) : NaN;
       row.meanIsiMs = isis.length ? isis.reduce((sum, value) => sum + value, 0) / isis.length : NaN;
       row.peakRateHz = Number.isFinite(row.minIsiMs) && row.minIsiMs > 0 ? 1000 / row.minIsiMs : NaN;
-      const shapes = spikeShape(voltage, evoked, recording.rate, scale);
       const average = key => {
         const values = shapes.map(item => item[key]).filter(Number.isFinite);
         return values.length ? values.reduce((a, b) => a + b, 0) / values.length : NaN;
@@ -557,7 +581,13 @@ async function runAnalysis() {
       }
       rows.push(row);
     }
-    showFiResults(rows);
+    if (plan) showFiResults(rows);
+    else {
+      spikeRows = rows.flatMap(row => row.spikeRows);
+      updateSpikeExport();
+      const included = rows.length;
+      byId('step-summary').textContent = `Detected ${format.format(spikeRows.length)} spikes across ${format.format(included)} included sweeps. Use Download spike table CSV for individual measurements.`;
+    }
   } catch (error) {
     if (revision === analysisRevision) byId('step-summary').textContent = 'Analysis failed: ' + error.message;
   }
@@ -576,6 +606,10 @@ byId('export-analysis').addEventListener('click', () => {
     csv.push([row.sweep + 1, epoch, threshold, peak, row.deltaPa, row.duration, ...measures].join(',') + '\n');
   }
   downloadCsv(csv, `${current.name.replace(/\.abf$/i, '')}_ch-${current.channel + 1}_current_clamp.csv`);
+});
+
+byId('export-spikes').addEventListener('click', () => {
+  downloadCsv(spikeTableCsv(spikeRows), `${current.name.replace(/\.abf$/i, '')}_ch-${current.channel + 1}_spikes.csv`);
 });
 
 document.addEventListener('themechange', () => {

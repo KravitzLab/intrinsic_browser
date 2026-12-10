@@ -20,12 +20,14 @@ For nonspiking hyperpolarizing steps, the results also include membrane time con
 
 The current-step table also reports average spike height, half-width, rise and decay times, and fast afterhyperpolarization depth for spikes detected during the selected step. After a depolarizing step, medium and slow AHP are measured as the minimum of a 2 kHz zero-phase filtered trace within 100 ms and 1 s after current offset. Both values are relative to the pre-step baseline; the search windows overlap.
 
+Download the per-spike table for individual peak, threshold, trough, width, rise/decay, AHP-depth and up/downstroke measurements. It includes all detected spikes from included sweeps, with spike times relative to sweep start and the selected step onset when the spike falls inside that step. The same export works for recordings without a supported current-step command.
+
 Current-step analysis requires fixed-length episodic sweeps and an internal rectangular command in current units. Ramp, external waveform, and user-list protocols still support voltage viewing and sweep-wide spike detection.
 
 ## Run locally
 
 From the project directory, run `npx --yes http-server .` and open the localhost URL it prints. The app itself has no runtime dependencies or build step. On GitHub Pages, publish the repository root.
 
-Run `node --test` for the reader checks. Development comparisons against [pyABF](https://github.com/swharden/pyABF) covered ABF1 and ABF2 files, one to four acquired channels, and variable-length sweeps.
+Run `node --test` for the file-reader, analysis, F–I interaction and per-spike CSV checks. Development comparisons against [pyABF](https://github.com/swharden/pyABF) covered ABF1 and ABF2 files, one to four acquired channels, and variable-length sweeps.
 
 The original [Intrinsic Browser](https://github.com/travis-open/intrinsic_browser) is a separate Python application with a broader analysis workflow.
