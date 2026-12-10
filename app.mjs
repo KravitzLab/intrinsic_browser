@@ -437,7 +437,7 @@ byId('export-analysis').addEventListener('click', () => {
   downloadCsv(csv, `${current.name.replace(/\.abf$/i, '')}_ch-${current.channel + 1}_current_clamp.csv`);
 });
 
-byId('appearance').addEventListener('change', () => {
+document.addEventListener('themechange', () => {
   if (current) renderPlot();
   else plot();
 });

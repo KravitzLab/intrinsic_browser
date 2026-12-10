@@ -47,11 +47,15 @@ h1 { font-size: 25px; letter-spacing: -.035em; }
 .source-row { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 3px; }
 .version { font-variant-numeric: tabular-nums; }
 .repo-link { display: inline-flex; align-items: center; gap: 6px; color: #d0e2fc; white-space: nowrap; }
-#open-settings { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: #eef2fa; background: transparent; border-color: transparent; font-size: 25px; line-height: 1; }
-#open-settings:hover { background: #303c53; }
-.settings-drawer { position: fixed; inset: 0 auto 0 0; width: min(300px, 90vw); max-width: none; height: 100%; max-height: none; margin: 0; padding: 16px; color: var(--ink); background: var(--panel); border: 0; border-right: 1px solid var(--border); }
-.settings-drawer::backdrop { background: #0007; }
-.settings-drawer label { display: block; margin: 18px 0 6px; font-size: 13px; }
+.settings { position: relative; z-index: 2; }
+#open-settings { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: #eef2fa; background: transparent; border-radius: 6px; cursor: pointer; list-style: none; font-size: 25px; line-height: 1; }
+#open-settings::-webkit-details-marker { display: none; }
+#open-settings:hover, .settings[open] > summary { background: #303c53; }
+.settings-panel { position: absolute; inset: calc(100% + 6px) auto auto 0; width: 172px; padding: 5px; color: var(--ink); background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 5px 18px #0003; }
+#appearance { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; border-color: transparent; }
+.theme-switch { display: inline-flex; align-items: center; width: 30px; height: 17px; padding: 2px; background: var(--muted); border-radius: 20px; }
+.theme-switch::before { content: ''; width: 13px; height: 13px; background: var(--panel); border-radius: 50%; }
+#appearance[aria-checked="true"] .theme-switch { justify-content: flex-end; background: var(--accent); }
 main { display: grid; grid-template-columns: minmax(245px, 290px) minmax(0, 1fr); align-items: start; gap: 16px; padding-block: 20px; }
 .sidebar, .workspace { display: grid; gap: 16px; min-width: 0; }
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 2px 5px #14234208; min-width: 0; }
