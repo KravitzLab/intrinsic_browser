@@ -3,23 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
   <meta name="description" content="Browse whole-cell patch-clamp recordings locally in your browser.">
   <title>Intrinsic Browser</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <script>
+    try {
+      if (localStorage.getItem('intrinsic-browser-theme') === 'dark') {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch {}
+  </script>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.mjs"></script>
 </head>
 <body>
   <header class="top">
     <div class="header-inner">
-      <div class="brand"><img class="brand-icon" src="favicon.svg" alt=""><div>
-        <div class="brand-title"><h1>Intrinsic Browser</h1><span class="version">v0.3.0</span></div>
-        <p>Whole-cell patch-clamp recordings</p>
-      </div></div>
-      <a href="https://github.com/KravitzLab/intrinsic_browser">GitHub ↗</a>
+      <button id="open-settings" class="settings-toggle" type="button" aria-label="Settings" aria-haspopup="dialog" title="Settings"><span aria-hidden="true">⚙</span></button>
+      <div class="brand"><img class="brand-icon" src="favicon.svg" alt=""><h1>Intrinsic Browser</h1></div>
+      <div class="header-right">
+        <p>Experimental data are processed in your browser and never uploaded to the cloud.</p>
+        <div class="source-row">
+          <span class="version">v0.3.1</span>
+          <a class="repo-link" href="https://github.com/KravitzLab/intrinsic_browser">View source code <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.52 7.52 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.19.06.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
+        </div>
+      </div>
     </div>
   </header>
+  <dialog id="settings" class="settings-drawer" aria-labelledby="settings-title">
+    <div class="section-head"><h2 id="settings-title">Settings</h2><button id="close-settings" type="button">Close</button></div>
+    <label for="appearance">Appearance</label>
+    <select id="appearance"><option value="light">Light mode</option><option value="dark">Dark mode</option></select>
+  </dialog>
   <main>
     <aside class="sidebar">
       <section class="panel load">
@@ -31,7 +47,6 @@
         </div>
         <div class="load-footer">
           <button id="demo" class="text-button" type="button">Try sample data</button>
-          <span>Files stay in this browser</span>
         </div>
         <div id="files"></div>
         <p id="notice" role="status" aria-live="polite" hidden></p>

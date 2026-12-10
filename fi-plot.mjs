@@ -25,13 +25,13 @@ export function fiPlot(rows, activeSweep) {
   const x = current => 51 + 342 * (current - min) / (max - min);
   const y = rate => 179 - 150 * rate / highest;
   const text = (x, y, label, anchor = 'middle') =>
-    svgElement('text', { x, y, 'text-anchor': anchor, fill: '#52627b' }, label);
+    svgElement('text', { x, y, 'text-anchor': anchor, fill: 'var(--muted)' }, label);
   const formatter = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 });
   const number = value => formatter.format(value);
   for (let tick = 0; tick <= 4; tick++) {
     const current = min + tick * (max - min) / 4;
     const rate = tick * highest / 4;
-    figure.append(svgElement('line', { x1: 51, x2: 393, y1: y(rate), y2: y(rate), stroke: '#dce3ee' }),
+    figure.append(svgElement('line', { x1: 51, x2: 393, y1: y(rate), y2: y(rate), stroke: 'var(--grid)' }),
       text(x(current), 198, number(current)), text(43, y(rate) + 4, number(rate), 'end'));
   }
   figure.append(text(222, 217, 'Current step (pA)'));
@@ -52,7 +52,7 @@ export function fiPlot(rows, activeSweep) {
   for (const row of rows) {
     const active = row.sweep === activeSweep;
     const circle = svgElement('circle', {
-      cx: x(row.deltaPa), cy: y(row.rate), r: active ? 5 : 3, fill: active ? '#ad4925' : '#4f43a8',
+      cx: x(row.deltaPa), cy: y(row.rate), r: active ? 5 : 3, fill: active ? 'var(--spike)' : 'var(--accent)',
     });
     circle.append(svgElement('title', {}, `Sweep ${row.sweep + 1}: ${number(row.deltaPa)} pA, ${number(row.rate)} Hz`));
     figure.append(circle);

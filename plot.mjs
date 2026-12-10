@@ -1,5 +1,3 @@
-const COLORS = ['#563db6', '#007688', '#aa4c1b', '#2b7843', '#a03a7a', '#2d639b'];
-
 function axisText(value, step) {
   if (value !== 0 && (Math.abs(value) >= 1e5 || Math.abs(value) < 1e-4)) return value.toExponential(1);
   const digits = Math.max(0, Math.min(8, Math.ceil(-Math.log10(step))));
@@ -61,7 +59,10 @@ export function createPlot(canvas, onZoom) {
     box = { left: 72, top: 18, width: width - 89, height: height - 65 };
     const bottom = box.top + box.height;
     const right = box.left + box.width;
-    ctx.fillStyle = '#fff';
+    const css = getComputedStyle(canvas);
+    const color = key => css.getPropertyValue(key).trim();
+    const colors = color('--trace-colors').split(',').map(value => value.trim());
+    ctx.fillStyle = color('--panel');
     ctx.fillRect(box.left, box.top, box.width, box.height);
     ctx.font = '11px system-ui';
     const [start, end] = state?.range ?? [0, 1];
@@ -85,14 +86,14 @@ export function createPlot(canvas, onZoom) {
     const y = value => bottom - (value - low) / (high - low) * box.height;
 
     function gridLine(x1, y1, x2, y2) {
-      ctx.strokeStyle = '#e4e9f2';
+      ctx.strokeStyle = color('--grid');
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
       ctx.stroke();
     }
 
-    ctx.fillStyle = '#52627b';
+    ctx.fillStyle = color('--muted');
     ctx.textAlign = 'center';
     const timeUnit = end - start < 1 ? 'ms' : 's';
     const timeScale = timeUnit === 'ms' ? 1000 : 1;
@@ -107,7 +108,7 @@ export function createPlot(canvas, onZoom) {
       gridLine(box.left, pixel, right, pixel);
       if (state) ctx.fillText(axisText(value, step), box.left - 7, pixel + 4, 48);
     }
-    ctx.strokeStyle = '#cbd5e4';
+    ctx.strokeStyle = color('--border');
     ctx.strokeRect(box.left, box.top, box.width, box.height);
 
     if (!state) return;
@@ -132,13 +133,13 @@ export function createPlot(canvas, onZoom) {
     state.traces.forEach(({ samples, active, index }) => {
       ctx.beginPath();
       ctx.globalAlpha = active ? 1 : .58;
-      ctx.strokeStyle = active ? COLORS[0] : COLORS[1 + index % (COLORS.length - 1)];
+      ctx.strokeStyle = active ? colors[0] : colors[1 + index % (colors.length - 1)];
       ctx.lineWidth = active ? 1.55 : 1.05;
       drawTrace(ctx, samples, state.rate, start, end, box, x, y);
       ctx.stroke();
     });
     ctx.globalAlpha = 1;
-    ctx.fillStyle = '#ad4925';
+    ctx.fillStyle = color('--spike');
     const active = state.traces.at(-1).samples;
     for (const { peak } of state.spikes ?? []) {
       const time = peak / state.rate;
