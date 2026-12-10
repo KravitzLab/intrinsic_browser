@@ -6,13 +6,14 @@
   <meta name="color-scheme" content="light">
   <meta name="description" content="Browse whole-cell patch-clamp recordings locally in your browser.">
   <title>Intrinsic Browser</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.mjs"></script>
 </head>
 <body>
   <header class="top">
     <div class="header-inner">
-      <div class="brand"><span class="brand-icon" aria-hidden="true">∿</span><div>
+      <div class="brand"><img class="brand-icon" src="favicon.svg" alt=""><div>
         <h1>Intrinsic Browser</h1><p>Whole-cell patch-clamp recordings</p>
       </div></div>
       <a href="https://github.com/KravitzLab/intrinsic_browser">GitHub ↗</a>
@@ -71,8 +72,32 @@
           <div><dt>Finite samples</dt><dd id="finite">—</dd></div>
         </dl>
       </section>
+      <section class="panel analysis" aria-labelledby="analysis-title">
+        <div class="section-head"><h2 id="analysis-title">Current-clamp analysis</h2></div>
+        <div class="analysis-options">
+          <label><input id="show-spikes" type="checkbox" checked disabled> Mark spike peaks</label>
+          <label>dV/dt threshold (mV/ms) <input id="spike-threshold" type="number" min="1" max="1000" step="1" value="20" disabled></label>
+          <label>Minimum peak (mV) <input id="minimum-peak" type="number" min="-150" max="150" step="1" value="-20" disabled></label>
+        </div>
+        <p id="spike-summary" class="muted" role="status">Open a voltage recording to detect spikes.</p>
+        <div class="analysis-options">
+          <label>Current step <select id="step-epoch" disabled><option>—</option></select></label>
+          <button id="run-analysis" type="button" disabled>Analyze recording</button>
+          <button id="export-analysis" type="button" disabled>Download analysis CSV</button>
+        </div>
+        <p id="step-summary" class="muted" role="status"></p>
+        <div id="fi-results" hidden>
+          <div id="fi-chart"></div>
+          <div class="fi-table">
+            <table>
+              <thead><tr><th scope="col">Sweep</th><th scope="col">Step (pA)</th><th scope="col">Spikes</th><th scope="col">Rate (Hz)</th><th scope="col">R<sub>in</sub> (MΩ)</th></tr></thead>
+              <tbody id="fi-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </div>
   </main>
-  <footer>Intrinsic Browser <span>v0.1.0</span></footer>
+  <footer>Intrinsic Browser <span>v0.2.0</span></footer>
 </body>
 </html>

@@ -71,6 +71,29 @@ export function readAbf(buffer) {
       dataSize: data.size,
       episodes: u32(12),
       sync,
+      readCommands() {
+        if (i16(base + 182) || section(172, 10).count) return [];
+        const outputs = section(108, 46);
+        const epochs = section(156, 22);
+        const definitions = Array.from({ length: epochs.count }, (_, index) => {
+          const offset = epochs.offset + index * epochs.size;
+          return {
+            id: i16(offset), dac: i16(offset + 2), type: i16(offset + 4),
+            level: f32(offset + 6), levelDelta: f32(offset + 10),
+            duration: i32(offset + 14), durationDelta: i32(offset + 18),
+          };
+        });
+        return Array.from({ length: outputs.count }, (_, index) => {
+          const offset = outputs.offset + index * outputs.size;
+          const id = i16(offset);
+          return {
+            id, name: names[i32(offset + 24)], unit: names[i32(offset + 28)],
+            enabled: i16(offset + 40) === 1 && i16(offset + 42) === 1,
+            holding: f32(offset + 12), retainLast: i16(offset + 44) !== 0,
+            epochs: definitions.filter(epoch => epoch.dac === id),
+          };
+        });
+      },
       channels: Array.from({ length: adc.count }, (_, index) => {
         const offset = adc.offset + index * adc.size;
         return {
@@ -103,6 +126,22 @@ export function readAbf(buffer) {
       dataSize: format === 1 ? 4 : 2,
       episodes: i32(16),
       sync: { offset: i32(92) * 512, size: 8, count: i32(96) },
+      readCommands() {
+        if (!hasTelegraph || Array.from({ length: 4 }, (_, index) => i16(3360 + index * 2)).some(Boolean)) return [];
+        return Array.from({ length: 2 }, (_, id) => ({
+          id, name: label(1306 + id * 10, 10), unit: label(1346 + id * 8, 8),
+          enabled: i16(2296 + id * 2) === 1 && i16(2300 + id * 2) === 1,
+          holding: f32(5298 + 4 * id), retainLast: i16(2304 + id * 2) !== 0,
+          epochs: Array.from({ length: 10 }, (_, index) => {
+            const slot = id * 10 + index;
+            return {
+              id: index, type: i16(2308 + 2 * slot), level: f32(2348 + 4 * slot),
+              levelDelta: f32(2428 + 4 * slot), duration: i32(2508 + 4 * slot),
+              durationDelta: i32(2588 + 4 * slot),
+            };
+          }),
+        }));
+      },
       channels: Array.from({ length: channelCount }, (_, index) => {
         const adc = i16(410 + 2 * index);
         check(adc >= 0 && adc < 16, 'Invalid ABF1 channel order.');
@@ -153,12 +192,26 @@ export function readAbf(buffer) {
     return { name: name || `ADC ${index + 1}`, unit: unit || '', gain, offset: format === 0 ? offset : 0 };
   });
 
+  let commands = [];
+  if (header.mode === 5) {
+    try {
+      commands = header.readCommands().filter(output => output.enabled).map(output => ({
+        ...output,
+        name: output.name || `DAC ${output.id + 1}`,
+        epochs: output.epochs.filter(epoch => epoch.type !== 0).sort((a, b) => a.id - b.id),
+      }));
+    } catch {
+      // A missing or invalid optional DAC table does not prevent ADC inspection.
+    }
+  }
+
   return {
     version: header.version,
     protocol: (header.protocol || '').split(/[\\/]/).at(-1),
     rate,
     channels: scaledChannels,
     sweeps,
+    commands,
     readSweep(index, channelIndex) {
       const sweep = sweeps[index];
       const channel = scaledChannels[channelIndex];

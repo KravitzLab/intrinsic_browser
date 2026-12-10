@@ -31,6 +31,18 @@ export function demoBuffer() {
   put(452, 'Current');
   put(602, 'mV');
   put(610, 'pA');
+  put(1306, 'Current');
+  put(1346, 'pA');
+  i16(2296, 1);
+  i16(2300, 1);
+  i16(2308, 1);
+  i16(2310, 1);
+  i16(2312, 1);
+  f32(2352, -90);
+  f32(2432, 45);
+  i32(2508, 2000 - Math.floor(points / 64));
+  i32(2512, 5600);
+  i32(2516, 2400);
   put(4898, 'Synthetic current steps');
   for (let channel = 0; channel < channels; channel++) {
     const slot = channel * 4;

@@ -1,5 +1,7 @@
 import { readAbf } from './abf.mjs';
 import { createPlot } from './plot.mjs';
+import { analyzeStep, currentSteps, detectSpikes, voltageScale } from './analysis.mjs';
+import { fiPlot } from './fi-plot.mjs';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('trace');
@@ -12,6 +14,10 @@ let visibleTraces = [];
 let fullDuration = 1;
 let range = [0, 1];
 let busy = false;
+let spikes = [];
+let stepPlans = [];
+let fiRows = [];
+let analysisRevision = 0;
 
 const plot = createPlot(canvas, setRange);
 
@@ -40,7 +46,11 @@ function setRange(start, end) {
 function renderPlot() {
   const { recording, channel } = current;
   const { name, unit } = recording.channels[channel];
-  plot({ rate: recording.rate, ylabel: unit ? `${name} (${unit})` : name, traces: visibleTraces, range });
+  plot({
+    rate: recording.rate, ylabel: unit ? `${name} (${unit})` : name, traces: visibleTraces, range,
+    spikes: byId('show-spikes').checked ? spikes : [],
+    step: voltageScale(unit) && selectedStep()?.rows[current.sweep],
+  });
   const span = range[1] - range[0];
   byId('zoom-in').disabled = span <= 2 / recording.rate;
   byId('zoom-out').disabled = span >= fullDuration;
@@ -63,7 +73,9 @@ function renderSweep() {
   fullDuration = visibleTraces.reduce((longest, { samples }) =>
     Math.max(longest, Math.max(1, samples.length - 1) / recording.rate), 0);
   range = [0, fullDuration];
+  renderSpikes();
   renderPlot();
+  if (fiRows.length) byId('fi-chart').replaceChildren(fiPlot(fiRows, sweep));
 
   let count = 0;
   let sum = 0;
@@ -85,7 +97,7 @@ function renderSweep() {
   byId('qc-selection').textContent = `Sweep ${sweep + 1} · ${name}`;
 }
 
-function renderSweeps(focus = false) {
+function renderSweeps() {
   const { recording, sweep, overlays } = current;
   const list = byId('sweep-list');
   const scrollTop = list.scrollTop;
@@ -117,7 +129,6 @@ function renderSweeps(focus = false) {
   byId('sweep-count').textContent = format.format(recording.sweeps.length);
   byId('sweep-help').textContent = 'Select a sweep to inspect. Check boxes to overlay sweeps.';
   updateOverlays();
-  if (focus) list.children[sweep].firstElementChild.focus();
 }
 
 function updateOverlays() {
@@ -173,6 +184,8 @@ function activate(entry, focus = false) {
   canvas.classList.add('ready');
   renderFiles();
   renderSweeps();
+  stepPlans = currentSteps(recording);
+  resetAnalysisControls();
   renderSweep();
   if (focus) byId('files').children[files.indexOf(entry)].focus({ preventScroll: true });
 }
@@ -180,7 +193,7 @@ function activate(entry, focus = false) {
 function newEntry(name, recording) {
   return {
     name, recording, sweep: 0, overlays: new Set(), cache: new Map(),
-    channel: Math.max(0, recording.channels.findIndex(item => /^m?v$/i.test(item.unit))),
+    channel: Math.max(0, recording.channels.findIndex(item => voltageScale(item.unit))),
   };
 }
 
@@ -254,6 +267,7 @@ window.addEventListener('drop', event => {
 byId('channel').addEventListener('change', event => {
   current.channel = Number(event.target.value);
   current.cache.clear();
+  resetAnalysisControls();
   renderSweep();
 });
 byId('clear-overlays').addEventListener('click', () => {
@@ -281,6 +295,15 @@ byId('reset').addEventListener('click', () => setRange(0, fullDuration));
 canvas.addEventListener('dblclick', () => {
   if (current) setRange(0, fullDuration);
 });
+function downloadCsv(chunks, filename) {
+  const url = URL.createObjectURL(new Blob(chunks, { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 byId('export').addEventListener('click', () => {
   const { name, unit } = current.recording.channels[current.channel];
   const column = unit ? `${name} (${unit})` : name;
@@ -295,10 +318,119 @@ byId('export').addEventListener('click', () => {
     }
   });
   chunks.push(rows);
-  const url = URL.createObjectURL(new Blob(chunks, { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${current.name.replace(/\.abf$/i, '')}_sweep-${current.sweep + 1}_ch-${current.channel + 1}.csv`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadCsv(chunks, `${current.name.replace(/\.abf$/i, '')}_sweep-${current.sweep + 1}_ch-${current.channel + 1}.csv`);
+});
+
+function selectedStep() {
+  return stepPlans[Number(byId('step-epoch').value) - 1];
+}
+
+function getSpikeSettings() {
+  const threshold = byId('spike-threshold');
+  const peak = byId('minimum-peak');
+  if (!threshold.checkValidity() || !Number.isFinite(threshold.valueAsNumber)) threshold.value = 20;
+  if (!peak.checkValidity() || !Number.isFinite(peak.valueAsNumber)) peak.value = -20;
+  return [threshold.valueAsNumber, peak.valueAsNumber];
+}
+
+function clearAnalysis() {
+  analysisRevision++;
+  fiRows = [];
+  byId('fi-results').hidden = true;
+  byId('export-analysis').disabled = true;
+  const scale = voltageScale(current.recording.channels[current.channel].unit);
+  byId('run-analysis').disabled = !(scale && selectedStep());
+  byId('step-summary').textContent = selectedStep()
+    ? 'Shading marks the selected command epoch. Firing rate counts peaks within that epoch.'
+    : scale && !stepPlans.length ? 'No supported current-step command found. Spike detection is available for the full sweep.' : '';
+}
+
+function resetAnalysisControls() {
+  const scale = voltageScale(current.recording.channels[current.channel].unit);
+  for (const id of ['show-spikes', 'spike-threshold', 'minimum-peak']) byId(id).disabled = !scale;
+  const selector = byId('step-epoch');
+  selector.replaceChildren(...[new Option('None', 0), ...stepPlans.map((plan, index) => new Option(plan.label, index + 1))]);
+  selector.value = stepPlans.length && scale ? '1' : '0';
+  selector.disabled = !scale || !stepPlans.length;
+  clearAnalysis();
+}
+
+function renderSpikes() {
+  const { recording, channel, sweep } = current;
+  const scale = voltageScale(recording.channels[channel].unit);
+  spikes = scale ? detectSpikes(samples, recording.rate, scale, ...getSpikeSettings()) : [];
+  const step = selectedStep()?.rows[sweep];
+  const inStep = step && spikes.filter(({ peak }) => peak >= step.start && peak < step.end).length;
+  const extra = step ? ` · ${inStep} during step` : '';
+  byId('spike-summary').textContent = scale
+    ? `Sweep ${sweep + 1} · ${spikes.length} spike${spikes.length === 1 ? '' : 's'}${extra}`
+    : 'Select a voltage channel to detect spikes.';
+}
+
+for (const id of ['spike-threshold', 'minimum-peak', 'step-epoch']) {
+  byId(id).addEventListener('change', () => {
+    clearAnalysis();
+    renderSpikes();
+    renderPlot();
+  });
+}
+byId('show-spikes').addEventListener('change', renderPlot);
+
+function showFiResults(rows) {
+  fiRows = rows;
+  const firing = rows.filter(row => row.count > 0);
+  const lowest = firing.reduce((min, row) => Math.min(min, row.deltaPa), Infinity);
+  const valid = rows.filter(row => Number.isFinite(row.rate));
+  const firingSummary = firing.length ? `Lowest tested current with a spike: ${shortNumber(lowest)} pA.`
+    : valid.length ? 'No spikes detected within the valid steps.' : 'No steps have a complete voltage trace.';
+  const missing = valid.length < rows.length ? ` ${rows.length - valid.length} steps contain missing samples.` : '';
+  byId('step-summary').textContent = `${firingSummary}${missing} Rᵢₙ is shown for nonspiking hyperpolarizing steps.`;
+  byId('fi-chart').replaceChildren(fiPlot(rows, current.sweep));
+  const table = document.createDocumentFragment();
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = `Sweep ${row.sweep + 1}`;
+    button.addEventListener('click', () => activateSweep(row.sweep));
+    tr.insertCell().append(button);
+    for (const value of [row.deltaPa, row.count, row.rate, row.resistance]) tr.insertCell().textContent = shortNumber(value);
+    table.append(tr);
+  }
+  byId('fi-rows').replaceChildren(table);
+  byId('fi-results').hidden = false;
+  byId('export-analysis').disabled = false;
+}
+
+byId('run-analysis').addEventListener('click', async () => {
+  const { recording, channel } = current;
+  const plan = selectedStep();
+  const scale = voltageScale(recording.channels[channel].unit);
+  const settings = getSpikeSettings();
+  const revision = ++analysisRevision;
+  byId('run-analysis').disabled = true;
+  byId('step-summary').textContent = 'Analyzing sweeps…';
+  const rows = [];
+  for (const step of plan.rows) {
+    if (step.sweep % 8 === 0) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (revision !== analysisRevision) return;
+    }
+    const voltage = recording.readSweep(step.sweep, channel);
+    const detected = detectSpikes(voltage, recording.rate, scale, ...settings);
+    rows.push(analyzeStep(voltage, detected, step, recording.rate, scale));
+  }
+  showFiResults(rows);
+  byId('run-analysis').disabled = false;
+});
+
+byId('export-analysis').addEventListener('click', () => {
+  const [threshold, peak] = getSpikeSettings();
+  const epoch = '"' + selectedStep().label.replaceAll('"', '""') + '"';
+  const csv = ['sweep,epoch,threshold_mV_per_ms,min_peak_mV,step_pA,duration_s,spikes,rate_Hz,input_resistance_MOhm\n'];
+  for (const row of fiRows) {
+    const measures = [row.count, row.rate, row.resistance].map(value => Number.isFinite(value) ? value : '');
+    csv.push([row.sweep + 1, epoch, threshold, peak, row.deltaPa, row.duration, ...measures].join(',') + '\n');
+  }
+  downloadCsv(csv, `${current.name.replace(/\.abf$/i, '')}_ch-${current.channel + 1}_current_clamp.csv`);
 });

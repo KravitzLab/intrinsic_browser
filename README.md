@@ -6,7 +6,11 @@ A browser-based viewer for whole-cell patch-clamp recordings. Open local Axon Bi
 
 Choose or drop one or more ABF files, or click **Try sample data** to open a synthetic current-step recording. Select a sweep to inspect it, and use the checkboxes to overlay other sweeps. Drag across the plot to zoom, or use the zoom buttons. The overview and CSV use the active sweep and channel.
 
-This version reads uncompressed ABF1 and ABF2 files. It displays acquired ADC channels in their stored units. For current recorded as an ADC channel, select that channel to inspect it. DAC command reconstruction, epoch detection, passive properties, spike features, F–I analysis, and desktop session compatibility are outside this first release.
+The viewer reads uncompressed ABF1 and ABF2 files and displays recorded channels in their stored units. Select a voltage channel to mark spike peaks. Detection uses an upward dV/dt crossing, a 20 ms peak search window, a 2 ms refractory window after the peak, and an adjustable minimum peak voltage. The calculations use unfiltered samples.
+
+For supported internal rectangular current commands, the viewer shades the selected epoch. **Analyze recording** calculates a firing rate for each sweep using peaks inside that epoch. The F–I curve plots firing rate against the change in command current relative to the preceding epoch. For nonspiking hyperpolarizing steps, input resistance uses the preceding epoch's mean voltage and the mean of the final 10% of the step. You can download these sweep results as CSV.
+
+Current-step analysis requires fixed-length episodic sweeps and an internal rectangular command in current units. Ramp, external waveform, and user-list protocols still support voltage viewing and sweep-wide spike detection. The viewer currently provides spike peaks and steady-state input resistance. Action-potential shape metrics, time constant, and sag analysis remain available in the desktop application.
 
 ## Run locally
 

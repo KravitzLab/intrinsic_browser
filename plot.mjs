@@ -123,6 +123,12 @@ export function createPlot(canvas, onZoom) {
     ctx.beginPath();
     ctx.rect(box.left, box.top, box.width, box.height);
     ctx.clip();
+    if (state.step) {
+      const stepStart = x(state.step.start / state.rate);
+      const stepEnd = x(state.step.end / state.rate);
+      ctx.fillStyle = '#7963df19';
+      ctx.fillRect(stepStart, box.top, stepEnd - stepStart, box.height);
+    }
     state.traces.forEach(({ samples, active, index }) => {
       ctx.beginPath();
       ctx.globalAlpha = active ? 1 : .58;
@@ -131,6 +137,16 @@ export function createPlot(canvas, onZoom) {
       drawTrace(ctx, samples, state.rate, start, end, box, x, y);
       ctx.stroke();
     });
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ad4925';
+    const active = state.traces.at(-1).samples;
+    for (const { peak } of state.spikes ?? []) {
+      const time = peak / state.rate;
+      if (time < start || time > end) continue;
+      ctx.beginPath();
+      ctx.arc(x(time), y(active[peak]), 3, 0, 2 * Math.PI);
+      ctx.fill();
+    }
     if (drag) {
       ctx.globalAlpha = 1;
       ctx.fillStyle = '#7963df33';
