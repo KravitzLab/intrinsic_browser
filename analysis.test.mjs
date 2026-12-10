@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readAbf } from './abf.mjs';
 import { demoBuffer } from './demo.mjs';
-import { afterhyperpolarization, analyzeStep, baselineQc, currentSteps, detectSpikes, spikeShape } from './analysis.mjs';
+import { afterhyperpolarization, analyzeStep, baselineQc, currentSteps, detectSpikes, frequencyCurrentSummary, spikeShape } from './analysis.mjs';
 import { membraneProperties } from './passive.mjs';
 
 test('baseline QC uses the command preamble or a bounded start-of-sweep fallback', () => {
@@ -77,6 +77,23 @@ test('extracts spike shape and separate fast and slow post-step AHP windows', ()
   assert.equal(result.sahp.deltaMv, -12);
   assert.ok(result.mahp.timeMs <= 100);
   assert.ok(result.sahp.timeMs <= 1000);
+});
+
+test('summarizes rheobase and the desktop ascending-branch F-I fit', () => {
+  const summary = frequencyCurrentSummary([
+    { deltaPa: 0, count: 0, rate: 0, peakRateHz: NaN },
+    { deltaPa: 10, count: 1, rate: 1.5, peakRateHz: NaN },
+    { deltaPa: 20, count: 2, rate: 3, peakRateHz: 5 },
+    { deltaPa: 30, count: 4, rate: 4.5, peakRateHz: 10 },
+    { deltaPa: 40, count: 5, rate: 4.75, peakRateHz: 12 },
+  ]);
+  assert.equal(summary.rheobasePa, 10);
+  assert.equal(summary.fiSlopeHzPerPa, .15);
+  assert.ok(Math.abs(summary.fiSlopeR2 - 1) < 1e-12);
+  assert.equal(summary.fiSlopePoints, 3);
+  assert.equal(summary.maxFiringRateHz, 4.75);
+  assert.equal(summary.currentAtMaxFiringPa, 40);
+  assert.equal(summary.maxPeakInstantaneousRateHz, 12);
 });
 
 test('skips ramp commands and treats incomplete voltage epochs as missing', () => {

@@ -1,6 +1,6 @@
 import { readAbf } from './abf.mjs?v=0.5.0';
 import { createPlot } from './plot.mjs';
-import { afterhyperpolarization, analyzeStep, baselineQc, currentSteps, detectSpikes, spikeShape, voltageScale } from './analysis.mjs?v=0.6.0';
+import { afterhyperpolarization, analyzeStep, baselineQc, currentSteps, detectSpikes, frequencyCurrentSummary, spikeShape, voltageScale } from './analysis.mjs?v=0.6.2';
 import { fiPlot } from './fi-plot.mjs?v=0.6.1';
 
 const byId = id => document.getElementById(id);
@@ -452,6 +452,15 @@ byId('show-spikes').addEventListener('change', renderPlot);
 
 function showFiResults(rows) {
   fiRows = rows;
+  const summary = frequencyCurrentSummary(rows);
+  for (const [id, value, unit] of [
+    ['rheobase-summary', summary.rheobasePa, 'pA'],
+    ['fi-slope-summary', summary.fiSlopeHzPerPa, 'Hz/pA'],
+    ['fi-r2-summary', summary.fiSlopeR2, ''],
+    ['max-rate-summary', summary.maxFiringRateHz, 'Hz'],
+    ['instant-rate-summary', summary.maxPeakInstantaneousRateHz, 'Hz'],
+  ]) byId(id).textContent = Number.isFinite(value) ? `${shortNumber(value)}${unit ? ' ' + unit : ''}` : '—';
+  byId('fi-fit-points').textContent = summary.fiSlopePoints ? `${summary.fiSlopePoints} points on ascending branch` : 'F–I slope needs at least two firing steps';
   const firing = rows.filter(row => row.count > 0);
   const lowest = firing.reduce((min, row) => Math.min(min, row.deltaPa), Infinity);
   const valid = rows.filter(row => Number.isFinite(row.rate));
@@ -468,7 +477,7 @@ function showFiResults(rows) {
     button.textContent = `Sweep ${row.sweep + 1}`;
     button.addEventListener('click', () => activateSweep(row.sweep));
     tr.insertCell().append(button);
-    const values = [row.deltaPa, row.count, row.rate, row.resistance, row.tauMs, row.tauR2, row.sagRatio];
+    const values = [row.deltaPa, row.count, row.rate, row.peakRateHz, row.resistance, row.tauMs, row.tauR2, row.sagRatio];
     for (const value of values) tr.insertCell().textContent = shortNumber(value);
     table.append(tr);
   }
@@ -520,6 +529,10 @@ async function runAnalysis() {
       const detected = detectSpikes(voltage, recording.rate, scale, ...settings);
       const row = analyzeStep(voltage, detected, step, recording.rate, scale);
       const evoked = detected.filter(spike => spike.peak >= step.start && spike.peak < step.end);
+      const isis = evoked.slice(1).map((spike, index) => (spike.peak - evoked[index].peak) * 1000 / recording.rate);
+      row.minIsiMs = isis.length ? Math.min(...isis) : NaN;
+      row.meanIsiMs = isis.length ? isis.reduce((sum, value) => sum + value, 0) / isis.length : NaN;
+      row.peakRateHz = Number.isFinite(row.minIsiMs) && row.minIsiMs > 0 ? 1000 / row.minIsiMs : NaN;
       const shapes = spikeShape(voltage, evoked, recording.rate, scale);
       const average = key => {
         const values = shapes.map(item => item[key]).filter(Number.isFinite);
@@ -553,9 +566,10 @@ async function runAnalysis() {
 byId('export-analysis').addEventListener('click', () => {
   const [threshold, peak] = getSpikeSettings();
   const epoch = '"' + selectedStep().label.replaceAll('"', '""') + '"';
-  const csv = ['sweep,epoch,threshold_mV_per_ms,min_peak_mV,step_pA,duration_s,spikes,rate_Hz,input_resistance_MOhm,time_constant_ms,time_constant_r2,sag_ratio,mean_spike_height_mV,mean_spike_half_width_ms,mean_spike_rise_ms,mean_spike_decay_ms,mean_fast_ahp_depth_mV,mean_upstroke_mV_per_ms,mean_downstroke_mV_per_ms,medium_ahp_delta_mV,medium_ahp_time_ms,slow_ahp_delta_mV,slow_ahp_time_ms\n'];
+  const csv = ['sweep,epoch,threshold_mV_per_ms,min_peak_mV,step_pA,duration_s,spikes,rate_Hz,peak_instantaneous_rate_Hz,mean_isi_ms,min_isi_ms,input_resistance_MOhm,time_constant_ms,time_constant_r2,sag_ratio,mean_spike_height_mV,mean_spike_half_width_ms,mean_spike_rise_ms,mean_spike_decay_ms,mean_fast_ahp_depth_mV,mean_upstroke_mV_per_ms,mean_downstroke_mV_per_ms,medium_ahp_delta_mV,medium_ahp_time_ms,slow_ahp_delta_mV,slow_ahp_time_ms\n'];
   for (const row of fiRows) {
-    const measures = [row.count, row.rate, row.resistance, row.tauMs, row.tauR2, row.sagRatio,
+    const measures = [row.count, row.rate, row.peakRateHz, row.meanIsiMs, row.minIsiMs,
+      row.resistance, row.tauMs, row.tauR2, row.sagRatio,
       row.meanHeightMv, row.meanWidthMs, row.meanRiseMs, row.meanDecayMs, row.meanAhpDepthMv,
       row.meanUpstrokeMvMs, row.meanDownstrokeMvMs, row.mahpDeltaMv, row.mahpTimeMs, row.sahpDeltaMv, row.sahpTimeMs]
       .map(value => Number.isFinite(value) ? value : '');

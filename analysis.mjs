@@ -239,3 +239,42 @@ export function analyzeStep(voltage, spikes, step, rate, scale) {
   row.resistance = 1000 * scale * (steady - baseline) / deltaPa;
   return { ...row, ...membraneProperties(epoch, rate, baseline) };
 }
+
+export function frequencyCurrentSummary(rows) {
+  const ordered = rows.filter(row => Number.isFinite(row.deltaPa)).sort((a, b) => a.deltaPa - b.deltaPa);
+  const firing = ordered.filter(row => row.count > 0 && Number.isFinite(row.rate));
+  const maxRate = firing.length ? Math.max(...firing.map(row => row.rate)) : NaN;
+  const peakInstantaneous = firing.reduce((max, row) => Number.isFinite(row.peakRateHz) ? Math.max(max, row.peakRateHz) : max, -Infinity);
+  const best = firing.reduce((selected, row) => !selected || row.rate > selected.rate ? row : selected, null);
+  const fitRows = [];
+  if (firing.length && maxRate > 0) {
+    for (const row of firing) {
+      fitRows.push(row);
+      if (row.rate >= .8 * maxRate) break;
+    }
+  }
+  let slope = NaN, r2 = NaN;
+  if (fitRows.length >= 2) {
+    const meanX = mean(fitRows.map(row => row.deltaPa), 0, fitRows.length);
+    const meanY = mean(fitRows.map(row => row.rate), 0, fitRows.length);
+    let covariance = 0, varianceX = 0, varianceY = 0;
+    for (const row of fitRows) {
+      const dx = row.deltaPa - meanX, dy = row.rate - meanY;
+      covariance += dx * dy;
+      varianceX += dx * dx;
+      varianceY += dy * dy;
+    }
+    slope = varianceX > 0 ? covariance / varianceX : NaN;
+    r2 = varianceX > 0 && varianceY > 0 ? covariance * covariance / (varianceX * varianceY) : NaN;
+  }
+  return {
+    rheobasePa: firing.length ? firing[0].deltaPa : NaN,
+    fiSlopeHzPerPa: slope,
+    fiSlopeR2: r2,
+    fiSlopePoints: fitRows.length,
+    maxFiringRateHz: maxRate,
+    currentAtMaxFiringPa: best?.deltaPa ?? NaN,
+    maxPeakInstantaneousRateHz: Number.isFinite(peakInstantaneous) ? peakInstantaneous : NaN,
+    stepsAnalyzed: ordered.length,
+  };
+}
