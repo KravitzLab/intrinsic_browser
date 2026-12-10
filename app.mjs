@@ -1,6 +1,6 @@
 import { readAbf } from './abf.mjs?v=0.5.0';
 import { createPlot } from './plot.mjs';
-import { analyzeStep, baselineQc, currentSteps, detectSpikes, voltageScale } from './analysis.mjs?v=0.5.0';
+import { afterhyperpolarization, analyzeStep, baselineQc, currentSteps, detectSpikes, spikeShape, voltageScale } from './analysis.mjs?v=0.6.0';
 import { fiPlot } from './fi-plot.mjs';
 
 const byId = id => document.getElementById(id);
@@ -412,6 +412,7 @@ function getSpikeSettings() {
 function clearAnalysis() {
   fiRows = [];
   byId('fi-results').hidden = true;
+  byId('feature-results').hidden = true;
   byId('export-analysis').disabled = true;
   const scale = voltageScale(current.recording.channels[current.channel].unit);
   byId('step-summary').textContent = selectedStep()
@@ -473,6 +474,22 @@ function showFiResults(rows) {
   }
   byId('fi-rows').replaceChildren(table);
   byId('fi-results').hidden = false;
+  const featureTable = document.createDocumentFragment();
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    const button = document.createElement('button');
+    button.type = 'button'; button.textContent = 'Sweep ' + (row.sweep + 1);
+    button.addEventListener('click', () => activateSweep(row.sweep));
+    tr.insertCell().append(button);
+    tr.insertCell().textContent = shortNumber(row.deltaPa);
+    tr.insertCell().textContent = String(row.shapeCount ?? 0);
+    for (const key of ['meanHeightMv', 'meanWidthMs', 'meanRiseMs', 'meanDecayMs', 'meanAhpDepthMv', 'mahpDeltaMv', 'sahpDeltaMv']) {
+      tr.insertCell().textContent = shortNumber(row[key]);
+    }
+    featureTable.append(tr);
+  }
+  byId('feature-rows').replaceChildren(featureTable);
+  byId('feature-results').hidden = false;
   byId('export-analysis').disabled = false;
 }
 
@@ -501,7 +518,31 @@ async function runAnalysis() {
       }
       const voltage = recording.readSweep(step.sweep, channel);
       const detected = detectSpikes(voltage, recording.rate, scale, ...settings);
-      rows.push(analyzeStep(voltage, detected, step, recording.rate, scale));
+      const row = analyzeStep(voltage, detected, step, recording.rate, scale);
+      const evoked = detected.filter(spike => spike.peak >= step.start && spike.peak < step.end);
+      const shapes = spikeShape(voltage, evoked, recording.rate, scale);
+      const average = key => {
+        const values = shapes.map(item => item[key]).filter(Number.isFinite);
+        return values.length ? values.reduce((a, b) => a + b, 0) / values.length : NaN;
+      };
+      row.shapeCount = shapes.length;
+      row.meanHeightMv = average('heightMv');
+      row.meanWidthMs = average('widthMs');
+      row.meanRiseMs = average('riseMs');
+      row.meanDecayMs = average('decayMs');
+      row.meanAhpDepthMv = average('ahpDepthMv');
+      row.meanUpstrokeMvMs = average('upstrokeMvMs');
+      row.meanDownstrokeMvMs = average('downstrokeMvMs');
+      if (step.deltaPa > 0) {
+        const ahp = afterhyperpolarization(voltage, step, recording.rate, scale);
+        row.mahpDeltaMv = ahp.mahp.deltaMv;
+        row.mahpTimeMs = ahp.mahp.timeMs;
+        row.sahpDeltaMv = ahp.sahp.deltaMv;
+        row.sahpTimeMs = ahp.sahp.timeMs;
+      } else {
+        row.mahpDeltaMv = row.sahpDeltaMv = row.mahpTimeMs = row.sahpTimeMs = NaN;
+      }
+      rows.push(row);
     }
     showFiResults(rows);
   } catch (error) {
@@ -512,9 +553,11 @@ async function runAnalysis() {
 byId('export-analysis').addEventListener('click', () => {
   const [threshold, peak] = getSpikeSettings();
   const epoch = '"' + selectedStep().label.replaceAll('"', '""') + '"';
-  const csv = ['sweep,epoch,threshold_mV_per_ms,min_peak_mV,step_pA,duration_s,spikes,rate_Hz,input_resistance_MOhm,time_constant_ms,time_constant_r2,sag_ratio\n'];
+  const csv = ['sweep,epoch,threshold_mV_per_ms,min_peak_mV,step_pA,duration_s,spikes,rate_Hz,input_resistance_MOhm,time_constant_ms,time_constant_r2,sag_ratio,mean_spike_height_mV,mean_spike_half_width_ms,mean_spike_rise_ms,mean_spike_decay_ms,mean_fast_ahp_depth_mV,mean_upstroke_mV_per_ms,mean_downstroke_mV_per_ms,medium_ahp_delta_mV,medium_ahp_time_ms,slow_ahp_delta_mV,slow_ahp_time_ms\n'];
   for (const row of fiRows) {
-    const measures = [row.count, row.rate, row.resistance, row.tauMs, row.tauR2, row.sagRatio]
+    const measures = [row.count, row.rate, row.resistance, row.tauMs, row.tauR2, row.sagRatio,
+      row.meanHeightMv, row.meanWidthMs, row.meanRiseMs, row.meanDecayMs, row.meanAhpDepthMv,
+      row.meanUpstrokeMvMs, row.meanDownstrokeMvMs, row.mahpDeltaMv, row.mahpTimeMs, row.sahpDeltaMv, row.sahpTimeMs]
       .map(value => Number.isFinite(value) ? value : '');
     csv.push([row.sweep + 1, epoch, threshold, peak, row.deltaPa, row.duration, ...measures].join(',') + '\n');
   }

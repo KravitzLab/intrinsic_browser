@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readAbf } from './abf.mjs';
 import { demoBuffer } from './demo.mjs';
-import { analyzeStep, baselineQc, currentSteps, detectSpikes } from './analysis.mjs';
+import { afterhyperpolarization, analyzeStep, baselineQc, currentSteps, detectSpikes, spikeShape } from './analysis.mjs';
 import { membraneProperties } from './passive.mjs';
 
 test('baseline QC uses the command preamble or a bounded start-of-sweep fallback', () => {
@@ -57,6 +57,26 @@ test('recovers a known membrane time constant and the fraction of voltage recove
   const trough = voltage[1799];
   assert.ok(Math.abs(row.sagRatio - (-82 - trough) / (-70 - trough)) < 1e-10);
   assert.deepEqual(membraneProperties(Float64Array.from({ length: 100 }, () => -60), rate, -70), {});
+});
+
+test('extracts spike shape and separate fast and slow post-step AHP windows', () => {
+  const voltage = Float64Array.from([-70, -60, -40, 0, 30, 0, -30, -50, -60, -55, -50, -65]);
+  const [shape] = spikeShape(voltage, [{ peak: 4, threshold: 2, trough: 8 }], 10000, 1);
+  assert.ok(shape.heightMv > 60);
+  assert.ok(shape.widthMs > 0);
+  assert.ok(shape.riseMs > 0);
+  assert.ok(shape.decayMs > 0);
+  assert.ok(shape.ahpDepthMv > 0);
+
+  const rate = 1000;
+  const trace = Float64Array.from({ length: 1300 }, (_, i) => i < 100 ? -70 : i < 200 ? -60
+    : i < 260 ? -75 : i < 700 ? -70 : i < 760 ? -82 : -70);
+  const result = afterhyperpolarization(trace, { start: 100, end: 200, baselineStart: 0 }, rate, 1);
+  assert.equal(result.baselineMv, -70);
+  assert.equal(result.mahp.deltaMv, -5);
+  assert.equal(result.sahp.deltaMv, -12);
+  assert.ok(result.mahp.timeMs <= 100);
+  assert.ok(result.sahp.timeMs <= 1000);
 });
 
 test('skips ramp commands and treats incomplete voltage epochs as missing', () => {

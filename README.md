@@ -6,7 +6,7 @@ A browser-based viewer for whole-cell patch-clamp recordings. Open local Axon Bi
 
 Choose or drop one or more ABF files, or click **Try sample data** to open a synthetic current-step recording. Select a sweep to inspect it, and use the checkboxes to overlay other sweeps. Drag across the plot to zoom, or use the zoom buttons. The overview and CSV use the active sweep and channel.
 
-Use the **Exclude** button to remove sweeps from the F–I curve, passive measurements and analysis CSV. Inclusion is tracked per recording and starts with all sweeps included. **Overlay** and raw sweep export remain available for excluded sweeps so you can inspect them. Click **Include** to restore one sweep or **Include all** to restore the full sweep set. **Overlay all** displays every sweep.
+Use the **Exclude** button to remove sweeps from the F–I curve, passive measurements, spike shape and afterhyperpolarization summaries, and analysis CSV. Inclusion is tracked per recording and starts with all sweeps included. **Overlay** and raw sweep export remain available for excluded sweeps so you can inspect them. Click **Include** to restore one sweep or **Include all** to restore the full sweep set. **Overlay all** displays every sweep.
 
 Baseline voltage and RMS noise use the command preamble when available and up to the first 100 ms otherwise. Sweep overview identifies the window and shows the command holding current when available. QC displays the selected voltage channel, or the first voltage channel when inspecting a non-voltage trace.
 
@@ -15,6 +15,8 @@ The viewer reads uncompressed ABF1 and ABF2 files and displays recorded channels
 For supported internal rectangular current commands, the viewer shades the selected epoch. The viewer automatically calculates a firing rate for each sweep using peaks inside that epoch. Results update when you select an epoch or change spike detection settings. The F–I curve plots firing rate against the change in command current relative to the preceding epoch. For nonspiking hyperpolarizing steps, input resistance uses the preceding epoch's mean voltage and the mean of the final 10% of the step. You can download these sweep results as CSV.
 
 For nonspiking hyperpolarizing steps, the results also include membrane time constant (τ, in ms), fit R², and sag ratio. The time constant comes from a single-exponential fit from 10% of peak deflection to the voltage trough. Sag ratio is the fraction of the peak deflection recovered by steady state, using the trough from the first 80% and the mean of the last 20%. The estimates use raw data and can be compared with the desktop app with its low-pass filter turned off.
+
+The current-step table also reports average spike height, half-width, rise and decay times, and fast afterhyperpolarization depth for spikes detected during the selected step. After a depolarizing step, medium and slow AHP are measured as the minimum of a 2 kHz zero-phase filtered trace within 100 ms and 1 s after current offset. Both values are relative to the pre-step baseline; the search windows overlap.
 
 Current-step analysis requires fixed-length episodic sweeps and an internal rectangular command in current units. Ramp, external waveform, and user-list protocols still support voltage viewing and sweep-wide spike detection.
 
