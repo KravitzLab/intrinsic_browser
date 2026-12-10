@@ -1,3 +1,5 @@
+import { membraneProperties } from './passive.mjs';
+
 const voltageUnits = { V: 1000, mV: 1, uV: .001 };
 const currentUnits = { A: 1e12, mA: 1e9, uA: 1e6, nA: 1000, pA: 1 };
 
@@ -86,11 +88,13 @@ export function analyzeStep(voltage, spikes, step, rate, scale) {
   const { sweep, start, end, baselineStart, deltaPa } = step;
   const evoked = spikes.filter(spike => spike.peak >= start && spike.peak < end);
   const duration = (end - start) / rate;
-  const baseline = scale * mean(voltage, baselineStart, start);
-  const steady = scale * mean(voltage, start + Math.floor(.9 * (end - start)), end);
-  const valid = voltage.subarray(start, end).every(Number.isFinite);
+  const epoch = voltage.subarray(start, end);
+  const valid = epoch.every(Number.isFinite);
   const count = valid ? evoked.length : NaN;
-  let resistance = NaN;
-  if (deltaPa < -1e-6 && count === 0) resistance = 1000 * (steady - baseline) / deltaPa;
-  return { sweep, deltaPa, duration, count, rate: count / duration, resistance };
+  const row = { sweep, deltaPa, duration, count, rate: count / duration, resistance: NaN };
+  if (!(deltaPa < -1e-6 && count === 0)) return row;
+  const baseline = mean(voltage, baselineStart, start);
+  const steady = mean(epoch, Math.floor(.9 * epoch.length), epoch.length);
+  row.resistance = 1000 * scale * (steady - baseline) / deltaPa;
+  return { ...row, ...membraneProperties(epoch, rate, baseline) };
 }

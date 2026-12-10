@@ -384,7 +384,7 @@ function showFiResults(rows) {
   const firingSummary = firing.length ? `Lowest tested current with a spike: ${shortNumber(lowest)} pA.`
     : valid.length ? 'No spikes detected within the valid steps.' : 'No steps have a complete voltage trace.';
   const missing = valid.length < rows.length ? ` ${rows.length - valid.length} steps contain missing samples.` : '';
-  byId('step-summary').textContent = `${firingSummary}${missing} Rᵢₙ is shown for nonspiking hyperpolarizing steps.`;
+  byId('step-summary').textContent = `${firingSummary}${missing} Passive measurements use nonspiking hyperpolarizing steps. Fit R² describes the membrane time constant fit.`;
   byId('fi-chart').replaceChildren(fiPlot(rows, current.sweep));
   const table = document.createDocumentFragment();
   for (const row of rows) {
@@ -394,7 +394,8 @@ function showFiResults(rows) {
     button.textContent = `Sweep ${row.sweep + 1}`;
     button.addEventListener('click', () => activateSweep(row.sweep));
     tr.insertCell().append(button);
-    for (const value of [row.deltaPa, row.count, row.rate, row.resistance]) tr.insertCell().textContent = shortNumber(value);
+    const values = [row.deltaPa, row.count, row.rate, row.resistance, row.tauMs, row.tauR2, row.sagRatio];
+    for (const value of values) tr.insertCell().textContent = shortNumber(value);
     table.append(tr);
   }
   byId('fi-rows').replaceChildren(table);
@@ -427,9 +428,10 @@ byId('run-analysis').addEventListener('click', async () => {
 byId('export-analysis').addEventListener('click', () => {
   const [threshold, peak] = getSpikeSettings();
   const epoch = '"' + selectedStep().label.replaceAll('"', '""') + '"';
-  const csv = ['sweep,epoch,threshold_mV_per_ms,min_peak_mV,step_pA,duration_s,spikes,rate_Hz,input_resistance_MOhm\n'];
+  const csv = ['sweep,epoch,threshold_mV_per_ms,min_peak_mV,step_pA,duration_s,spikes,rate_Hz,input_resistance_MOhm,time_constant_ms,time_constant_r2,sag_ratio\n'];
   for (const row of fiRows) {
-    const measures = [row.count, row.rate, row.resistance].map(value => Number.isFinite(value) ? value : '');
+    const measures = [row.count, row.rate, row.resistance, row.tauMs, row.tauR2, row.sagRatio]
+      .map(value => Number.isFinite(value) ? value : '');
     csv.push([row.sweep + 1, epoch, threshold, peak, row.deltaPa, row.duration, ...measures].join(',') + '\n');
   }
   downloadCsv(csv, `${current.name.replace(/\.abf$/i, '')}_ch-${current.channel + 1}_current_clamp.csv`);

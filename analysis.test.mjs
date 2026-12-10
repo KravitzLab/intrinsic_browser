@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readAbf } from './abf.mjs';
 import { demoBuffer } from './demo.mjs';
 import { analyzeStep, currentSteps, detectSpikes } from './analysis.mjs';
+import { membraneProperties } from './passive.mjs';
 
 test('uses the variable command epoch, including the zero-current sweep', () => {
   const recording = readAbf(demoBuffer());
@@ -22,7 +23,22 @@ test('counts in-epoch peaks and computes resistance for a nonspiking negative st
   assert.deepEqual(rows.map(row => row.count), [0, 0, 0, 0, 2, 3, 3]);
   assert.equal(rows[4].rate, 2 / .56);
   assert.ok(Math.abs(rows[0].resistance - 93.68) < .02);
+  assert.ok(Number.isFinite(rows[0].tauMs));
+  assert.ok(rows[0].sagRatio > 0 && rows[0].sagRatio < 1);
   assert.ok(Number.isNaN(rows[2].resistance));
+  assert.equal(rows[2].tauMs, undefined);
+});
+
+test('recovers a known membrane time constant and the fraction of voltage recovered', () => {
+  const rate = 10000;
+  const voltage = Float64Array.from({ length: 3000 }, (_, index) => index < 1800
+    ? -70 - 20 * (1 - Math.exp(-index / (rate * .025))) : -82);
+  const row = membraneProperties(voltage, rate, -70);
+  assert.ok(Math.abs(row.tauMs - 25) < .001);
+  assert.ok(row.tauR2 > .999999);
+  const trough = voltage[1799];
+  assert.ok(Math.abs(row.sagRatio - (-82 - trough) / (-70 - trough)) < 1e-10);
+  assert.deepEqual(membraneProperties(Float64Array.from({ length: 100 }, () => -60), rate, -70), {});
 });
 
 test('skips ramp commands and treats incomplete voltage epochs as missing', () => {

@@ -10,7 +10,9 @@ The viewer reads uncompressed ABF1 and ABF2 files and displays recorded channels
 
 For supported internal rectangular current commands, the viewer shades the selected epoch. **Analyze recording** calculates a firing rate for each sweep using peaks inside that epoch. The F–I curve plots firing rate against the change in command current relative to the preceding epoch. For nonspiking hyperpolarizing steps, input resistance uses the preceding epoch's mean voltage and the mean of the final 10% of the step. You can download these sweep results as CSV.
 
-Current-step analysis requires fixed-length episodic sweeps and an internal rectangular command in current units. Ramp, external waveform, and user-list protocols still support voltage viewing and sweep-wide spike detection. The viewer currently provides spike peaks and steady-state input resistance. Action-potential shape metrics, time constant, and sag analysis remain available in the desktop application.
+For nonspiking hyperpolarizing steps, the results also include membrane time constant (τ, in ms), fit R², and sag ratio. The time constant comes from a single-exponential fit from 10% of peak deflection to the voltage trough. Sag ratio is the fraction of the peak deflection recovered by steady state, using the trough from the first 80% and the mean of the last 20%. The estimates use raw data and can be compared with the desktop app with its low-pass filter turned off.
+
+Current-step analysis requires fixed-length episodic sweeps and an internal rectangular command in current units. Ramp, external waveform, and user-list protocols still support voltage viewing and sweep-wide spike detection.
 
 ## Run locally
 

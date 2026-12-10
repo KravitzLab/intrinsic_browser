@@ -14,7 +14,8 @@
   <header class="top">
     <div class="header-inner">
       <div class="brand"><img class="brand-icon" src="favicon.svg" alt=""><div>
-        <h1>Intrinsic Browser</h1><p>Whole-cell patch-clamp recordings</p>
+        <div class="brand-title"><h1>Intrinsic Browser</h1><span class="version">v0.3.0</span></div>
+        <p>Whole-cell patch-clamp recordings</p>
       </div></div>
       <a href="https://github.com/KravitzLab/intrinsic_browser">GitHub ↗</a>
     </div>
@@ -90,7 +91,7 @@
           <div id="fi-chart"></div>
           <div class="fi-table">
             <table>
-              <thead><tr><th scope="col">Sweep</th><th scope="col">Step (pA)</th><th scope="col">Spikes</th><th scope="col">Rate (Hz)</th><th scope="col">R<sub>in</sub> (MΩ)</th></tr></thead>
+              <thead><tr><th scope="col">Sweep</th><th scope="col">Step (pA)</th><th scope="col">Spikes</th><th scope="col">Rate (Hz)</th><th scope="col">R<sub>in</sub> (MΩ)</th><th scope="col">τ (ms)</th><th scope="col">Fit R²</th><th scope="col">Sag ratio</th></tr></thead>
               <tbody id="fi-rows"></tbody>
             </table>
           </div>
@@ -98,6 +99,5 @@
       </section>
     </div>
   </main>
-  <footer>Intrinsic Browser <span>v0.2.0</span></footer>
 </body>
 </html>
