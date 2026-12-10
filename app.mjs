@@ -187,6 +187,7 @@ function activate(entry, focus = false) {
   stepPlans = currentSteps(recording);
   resetAnalysisControls();
   renderSweep();
+  runAnalysis();
   if (focus) byId('files').children[files.indexOf(entry)].focus({ preventScroll: true });
 }
 
@@ -269,6 +270,7 @@ byId('channel').addEventListener('change', event => {
   current.cache.clear();
   resetAnalysisControls();
   renderSweep();
+  runAnalysis();
 });
 byId('clear-overlays').addEventListener('click', () => {
   current.overlays.clear();
@@ -334,12 +336,10 @@ function getSpikeSettings() {
 }
 
 function clearAnalysis() {
-  analysisRevision++;
   fiRows = [];
   byId('fi-results').hidden = true;
   byId('export-analysis').disabled = true;
   const scale = voltageScale(current.recording.channels[current.channel].unit);
-  byId('run-analysis').disabled = !(scale && selectedStep());
   byId('step-summary').textContent = selectedStep()
     ? 'Shading marks the selected command epoch. Firing rate counts peaks within that epoch.'
     : scale && !stepPlans.length ? 'No supported current-step command found. Spike detection is available for the full sweep.' : '';
@@ -352,7 +352,6 @@ function resetAnalysisControls() {
   selector.replaceChildren(...[new Option('None', 0), ...stepPlans.map((plan, index) => new Option(plan.label, index + 1))]);
   selector.value = stepPlans.length && scale ? '1' : '0';
   selector.disabled = !scale || !stepPlans.length;
-  clearAnalysis();
 }
 
 function renderSpikes() {
@@ -369,9 +368,9 @@ function renderSpikes() {
 
 for (const id of ['spike-threshold', 'minimum-peak', 'step-epoch']) {
   byId(id).addEventListener('change', () => {
-    clearAnalysis();
     renderSpikes();
     renderPlot();
+    runAnalysis();
   });
 }
 byId('show-spikes').addEventListener('change', renderPlot);
@@ -403,27 +402,33 @@ function showFiResults(rows) {
   byId('export-analysis').disabled = false;
 }
 
-byId('run-analysis').addEventListener('click', async () => {
+async function runAnalysis() {
+  const revision = ++analysisRevision;
+  clearAnalysis();
   const { recording, channel } = current;
   const plan = selectedStep();
   const scale = voltageScale(recording.channels[channel].unit);
+  if (!plan || !scale) return;
   const settings = getSpikeSettings();
-  const revision = ++analysisRevision;
-  byId('run-analysis').disabled = true;
   byId('step-summary').textContent = 'Analyzing sweeps…';
   const rows = [];
-  for (const step of plan.rows) {
-    if (step.sweep % 8 === 0) {
-      await new Promise(resolve => setTimeout(resolve, 0));
-      if (revision !== analysisRevision) return;
+  let yieldAfter = 0;
+  try {
+    for (const step of plan.rows) {
+      if (performance.now() >= yieldAfter) {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        if (revision !== analysisRevision) return;
+        yieldAfter = performance.now() + 12;
+      }
+      const voltage = recording.readSweep(step.sweep, channel);
+      const detected = detectSpikes(voltage, recording.rate, scale, ...settings);
+      rows.push(analyzeStep(voltage, detected, step, recording.rate, scale));
     }
-    const voltage = recording.readSweep(step.sweep, channel);
-    const detected = detectSpikes(voltage, recording.rate, scale, ...settings);
-    rows.push(analyzeStep(voltage, detected, step, recording.rate, scale));
+    showFiResults(rows);
+  } catch (error) {
+    if (revision === analysisRevision) byId('step-summary').textContent = 'Analysis failed: ' + error.message;
   }
-  showFiResults(rows);
-  byId('run-analysis').disabled = false;
-});
+}
 
 byId('export-analysis').addEventListener('click', () => {
   const [threshold, peak] = getSpikeSettings();
