@@ -14,8 +14,8 @@
       }
     } catch {}
   </script>
-  <link rel="stylesheet" href="styles.css?v=0.4.0">
-  <script type="module" src="app.mjs?v=0.4.0"></script>
+  <link rel="stylesheet" href="styles.css?v=0.5.0">
+  <script type="module" src="app.mjs?v=0.5.0"></script>
 </head>
 <body>
   <header class="top">
@@ -34,7 +34,7 @@
       <div class="header-right">
         <p>Experimental data are processed in your browser and never uploaded to the cloud.</p>
         <div class="source-row">
-          <span class="version">v0.4.0</span>
+          <span class="version">v0.5.0</span>
           <a class="repo-link" href="https://github.com/KravitzLab/intrinsic_browser">View source code <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.52 7.52 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.19.06.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
         </div>
       </div>
@@ -84,7 +84,13 @@
       <section class="panel sweeps">
         <div class="section-head"><h2>Sweeps</h2><span id="sweep-count" class="muted"></span></div>
         <p id="sweep-help" class="muted">Open a recording to select sweeps.</p>
+        <div id="sweep-headings" class="sweep-headings muted" hidden>
+          <span title="Baseline voltage and RMS noise">Sweep / baseline</span>
+          <span title="Include the sweep in analysis">Include</span>
+          <span title="Show the sweep as a trace overlay">Overlay</span>
+        </div>
         <div id="sweep-list"></div>
+        <button id="include-all" class="text-button" type="button" hidden>Include all</button>
         <button id="clear-overlays" class="text-button" type="button" hidden>Clear overlays</button>
       </section>
     </aside>
@@ -117,7 +123,11 @@
             <div><dt>Minimum</dt><dd id="minimum">—</dd></div>
             <div><dt>Maximum</dt><dd id="maximum">—</dd></div>
             <div><dt>Finite samples</dt><dd id="finite">—</dd></div>
+            <div><dt>Baseline voltage</dt><dd id="baseline-voltage">—</dd></div>
+            <div><dt>Baseline RMS noise</dt><dd id="baseline-noise">—</dd></div>
+            <div><dt>Command holding current</dt><dd id="holding-current">—</dd></div>
           </dl>
+          <p id="baseline-window" class="muted" hidden></p>
         </section>
       </div>
       <section class="panel analysis" aria-labelledby="analysis-title">

@@ -6,6 +6,10 @@ A browser-based viewer for whole-cell patch-clamp recordings. Open local Axon Bi
 
 Choose or drop one or more ABF files, or click **Try sample data** to open a synthetic current-step recording. Select a sweep to inspect it, and use the checkboxes to overlay other sweeps. Drag across the plot to zoom, or use the zoom buttons. The overview and CSV use the active sweep and channel.
 
+Use the **Include** column to remove sweeps from the F–I curve, passive measurements and analysis CSV. Inclusion is tracked per recording and starts with all sweeps included. **Overlay** and raw sweep export remain available for excluded sweeps so you can inspect them. **Include all** restores the full sweep set.
+
+Baseline voltage and RMS noise use the command preamble when available and up to the first 100 ms otherwise. Sweep overview identifies the window and shows the command holding current when available. QC displays the selected voltage channel, or the first voltage channel when inspecting a non-voltage trace.
+
 The viewer reads uncompressed ABF1 and ABF2 files and displays recorded channels in their stored units. Select a voltage channel to mark spike peaks. Detection uses an upward dV/dt crossing, a 20 ms peak search window, a 2 ms refractory window after the peak, and an adjustable minimum peak voltage. The calculations use unfiltered samples.
 
 For supported internal rectangular current commands, the viewer shades the selected epoch. The viewer automatically calculates a firing rate for each sweep using peaks inside that epoch. Results update when you select an epoch or change spike detection settings. The F–I curve plots firing rate against the change in command current relative to the preceding epoch. For nonspiking hyperpolarizing steps, input resistance uses the preceding epoch's mean voltage and the mean of the final 10% of the step. You can download these sweep results as CSV.

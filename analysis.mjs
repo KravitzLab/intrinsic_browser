@@ -5,6 +5,35 @@ const currentUnits = { A: 1e12, mA: 1e9, uA: 1e6, nA: 1000, pA: 1 };
 
 export const voltageScale = unit => Object.hasOwn(voltageUnits, unit) ? voltageUnits[unit] : undefined;
 
+export function baselineQc(recording, sweep, channel) {
+  const scale = voltageScale(recording.channels[channel]?.unit);
+  const command = recording.commands.find(output => output.id === 0);
+  const length = recording.sweeps[sweep].length;
+  const preamble = command?.epochs.length ? Math.floor(length / 64) : 0;
+  const end = preamble || Math.max(1, Math.floor(.1 * recording.rate));
+  const samples = scale ? recording.readSweep(sweep, channel, end) : [];
+  let mean = 0;
+  let squares = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const sample = samples[i];
+    const delta = sample - mean;
+    mean += delta / (i + 1);
+    squares += delta * (sample - mean);
+  }
+  const previousEpoch = command?.epochs.at(-1);
+  const level = command?.retainLast && sweep > 0 && previousEpoch
+    ? previousEpoch.level + (sweep - 1) * previousEpoch.levelDelta
+    : command?.holding;
+  const holdingPa = preamble && Object.hasOwn(currentUnits, command.unit) ? level * currentUnits[command.unit] : NaN;
+  return {
+    baselineMv: samples.length ? mean * scale : NaN,
+    noiseMv: scale * Math.sqrt(squares / samples.length),
+    holdingPa,
+    windowMs: Math.min(end, length) / recording.rate * 1000,
+    preamble: Boolean(preamble),
+  };
+}
+
 export function detectSpikes(voltage, rate, scale, threshold = 20, minPeak = -20) {
   if (voltage.length < 2) return [];
   const slope = new Float64Array(voltage.length);

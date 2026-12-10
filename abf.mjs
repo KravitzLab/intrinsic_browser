@@ -212,11 +212,11 @@ export function readAbf(buffer) {
     channels: scaledChannels,
     sweeps,
     commands,
-    readSweep(index, channelIndex) {
+    readSweep(index, channelIndex, maxSamples = Infinity) {
       const sweep = sweeps[index];
       const channel = scaledChannels[channelIndex];
       if (!sweep || !channel) throw new RangeError('Sweep or channel out of range.');
-      const samples = new Float64Array(sweep.length);
+      const samples = new Float64Array(Math.min(sweep.length, maxSamples));
       const readSample = format === 0 ? i16 : f32;
       let offset = dataOffset + (sweep.offset + channelIndex) * dataSize;
       const stride = channels.length * dataSize;

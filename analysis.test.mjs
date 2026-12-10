@@ -2,8 +2,26 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readAbf } from './abf.mjs';
 import { demoBuffer } from './demo.mjs';
-import { analyzeStep, currentSteps, detectSpikes } from './analysis.mjs';
+import { analyzeStep, baselineQc, currentSteps, detectSpikes } from './analysis.mjs';
 import { membraneProperties } from './passive.mjs';
+
+test('baseline QC uses the command preamble or a bounded start-of-sweep fallback', () => {
+  const recording = readAbf(demoBuffer());
+  const qc = baselineQc(recording, 0, 0);
+  assert.equal(qc.preamble, true);
+  assert.equal(qc.windowMs, 15.6);
+  assert.equal(qc.holdingPa, 0);
+  const samples = recording.readSweep(0, 0).slice(0, 156);
+  const mean = samples.reduce((sum, value) => sum + value, 0) / samples.length;
+  const rms = Math.sqrt(samples.reduce((sum, value) => sum + (value - mean) ** 2, 0) / samples.length);
+  assert.ok(Math.abs(qc.baselineMv - mean) < 1e-10);
+  assert.ok(Math.abs(qc.noiseMv - rms) < 1e-10);
+  recording.commands.length = 0;
+  const fallback = baselineQc(recording, 0, 0);
+  assert.equal(fallback.preamble, false);
+  assert.equal(fallback.windowMs, 100);
+  assert.ok(Number.isNaN(fallback.holdingPa));
+});
 
 test('uses the variable command epoch, including the zero-current sweep', () => {
   const recording = readAbf(demoBuffer());

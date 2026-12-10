@@ -81,12 +81,18 @@ button:not(:disabled):hover { background: var(--accent-soft); }
 #notice { margin-top: 10px; line-height: 1.4; color: #872a3c; font-size: 12px; overflow-wrap: anywhere; white-space: pre-line; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #sweep-help { margin-top: 9px; }
-#sweep-list:not(:empty) { max-height: 378px; overflow: auto; margin-top: 10px; padding: 2px; }
-.sweep-row { display: flex; align-items: center; gap: 5px; border-radius: 5px; margin-bottom: 2px; }
+#sweep-list:not(:empty) { max-height: 378px; overflow: auto; scrollbar-gutter: stable; padding: 2px; }
+.sweep-headings, .sweep-row { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; align-items: center; gap: 4px; }
+.sweep-headings { margin-top: 10px; padding-right: 18px; font-size: 11px; }
+.sweep-headings span:not(:first-child) { text-align: center; }
+.sweep-row { border-radius: 5px; margin-bottom: 2px; }
 .sweep-row.active { background: var(--accent-soft); }
-.sweep-row button { flex: 1; text-align: left; min-width: 0; background: transparent; border: 0; }
-.sweep-row input { accent-color: var(--accent); width: 16px; height: 16px; margin-inline: 4px 8px; }
-#clear-overlays { margin-top: 8px; }
+.sweep-row button { text-align: left; min-width: 0; background: transparent; border: 0; }
+.sweep-row.excluded button { color: var(--muted); }
+.sweep-baseline { display: block; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.sweep-row input { justify-self: center; accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+#include-all, #clear-overlays { margin: 8px 6px 0 0; }
+#baseline-window { margin: 8px 0 0; }
 .trace-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 16px 12px; }
 #recording-meta { margin-top: 5px; overflow-wrap: anywhere; }
 .channel { display: flex; gap: 7px; align-items: center; color: var(--muted); font-size: 12px; }

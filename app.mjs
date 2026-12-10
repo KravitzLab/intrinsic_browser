@@ -1,6 +1,6 @@
 import { readAbf } from './abf.mjs';
 import { createPlot } from './plot.mjs';
-import { analyzeStep, currentSteps, detectSpikes, voltageScale } from './analysis.mjs';
+import { analyzeStep, baselineQc, currentSteps, detectSpikes, voltageScale } from './analysis.mjs';
 import { fiPlot } from './fi-plot.mjs';
 
 const byId = id => document.getElementById(id);
@@ -95,23 +95,56 @@ function renderSweep() {
   byId('duration').textContent = `${shortNumber(samples.length / recording.rate)} s`;
   byId('finite').textContent = `${format.format(count)} / ${format.format(samples.length)}`;
   byId('qc-selection').textContent = `Sweep ${sweep + 1} · ${name}`;
+  const qc = current.baselines[sweep];
+  for (const [id, value, label] of [
+    ['baseline-voltage', qc.baselineMv, 'mV'],
+    ['baseline-noise', qc.noiseMv, 'mV'],
+    ['holding-current', qc.holdingPa, 'pA'],
+  ]) byId(id).textContent = Number.isFinite(value) ? `${shortNumber(value)} ${label}` : '—';
+  const window = qc.preamble ? 'Command preamble' : 'Start of sweep (fallback)';
+  const qcChannel = recording.channels[current.baselineChannel]?.name;
+  byId('baseline-window').textContent = `${window} · ${shortNumber(qc.windowMs)} ms${qcChannel ? ' · ' + qcChannel : ''}`;
+  byId('baseline-window').hidden = false;
 }
 
 function renderSweeps() {
-  const { recording, sweep, overlays } = current;
+  const { recording, sweep, overlays, excluded, baselines } = current;
   const list = byId('sweep-list');
   const scrollTop = list.scrollTop;
   const content = document.createDocumentFragment();
   recording.sweeps.forEach((_, index) => {
     const row = document.createElement('div');
     row.className = index === sweep ? 'sweep-row active' : 'sweep-row';
+    row.classList.toggle('excluded', excluded.has(index));
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = `Sweep ${index + 1}`;
+    const { baselineMv, noiseMv } = baselines[index];
+    if (Number.isFinite(baselineMv)) {
+      const label = document.createElement('span');
+      label.className = 'sweep-baseline';
+      label.textContent = `${shortNumber(baselineMv)} mV · RMS ${shortNumber(noiseMv)}`;
+      label.title = 'Baseline voltage and RMS noise (mV)';
+      button.append(label);
+    }
+    button.setAttribute('aria-label', `Sweep ${index + 1}`);
     button.setAttribute('aria-pressed', String(index === sweep));
     button.addEventListener('click', () => activateSweep(index));
+    const include = document.createElement('input');
+    include.type = 'checkbox';
+    include.className = 'include-sweep';
+    include.checked = !excluded.has(index);
+    include.setAttribute('aria-label', `Include sweep ${index + 1} in analysis`);
+    include.addEventListener('change', () => {
+      if (include.checked) excluded.delete(index);
+      else excluded.add(index);
+      row.classList.toggle('excluded', !include.checked);
+      updateInclusion();
+      runAnalysis();
+    });
     const check = document.createElement('input');
     check.type = 'checkbox';
+    check.className = 'overlay-sweep';
     check.checked = overlays.has(index);
     check.setAttribute('aria-label', `Overlay sweep ${index + 1}`);
     check.disabled = !check.checked && overlays.size >= overlayLimit;
@@ -121,19 +154,36 @@ function renderSweeps() {
       updateOverlays();
       renderSweep();
     });
-    row.append(button, check);
+    row.append(button, include, check);
     content.append(row);
   });
   list.replaceChildren(content);
   list.scrollTop = scrollTop;
-  byId('sweep-count').textContent = format.format(recording.sweeps.length);
-  byId('sweep-help').textContent = 'Select a sweep to inspect. Check boxes to overlay sweeps.';
+  byId('sweep-headings').hidden = false;
+  byId('sweep-help').textContent = 'Uncheck Include to exclude a sweep from analysis.';
+  updateInclusion();
   updateOverlays();
+}
+
+function updateInclusion() {
+  const total = current.recording.sweeps.length;
+  const excluded = current.excluded.size;
+  byId('sweep-count').textContent = `${format.format(total - excluded)} / ${format.format(total)} included`;
+  byId('include-all').hidden = !excluded;
+}
+
+function updateBaselines() {
+  const { recording, channel } = current;
+  const source = voltageScale(recording.channels[channel].unit) ? channel
+    : recording.channels.findIndex(item => voltageScale(item.unit));
+  if (current.baselineChannel === source) return;
+  current.baselineChannel = source;
+  current.baselines = recording.sweeps.map((_, sweep) => baselineQc(recording, sweep, source));
 }
 
 function updateOverlays() {
   const { overlays } = current;
-  const boxes = byId('sweep-list').querySelectorAll('input');
+  const boxes = byId('sweep-list').querySelectorAll('.overlay-sweep');
   boxes.forEach((box, index) => {
     box.checked = overlays.has(index);
     box.disabled = !box.checked && overlays.size >= overlayLimit;
@@ -183,6 +233,7 @@ function activate(entry, focus = false) {
   byId('export').disabled = false;
   canvas.classList.add('ready');
   renderFiles();
+  updateBaselines();
   renderSweeps();
   stepPlans = currentSteps(recording);
   resetAnalysisControls();
@@ -193,7 +244,7 @@ function activate(entry, focus = false) {
 
 function newEntry(name, recording) {
   return {
-    name, recording, sweep: 0, overlays: new Set(), cache: new Map(),
+    name, recording, sweep: 0, overlays: new Set(), excluded: new Set(), cache: new Map(),
     channel: Math.max(0, recording.channels.findIndex(item => voltageScale(item.unit))),
   };
 }
@@ -268,8 +319,20 @@ window.addEventListener('drop', event => {
 byId('channel').addEventListener('change', event => {
   current.channel = Number(event.target.value);
   current.cache.clear();
+  updateBaselines();
+  renderSweeps();
   resetAnalysisControls();
   renderSweep();
+  runAnalysis();
+});
+byId('include-all').addEventListener('click', () => {
+  current.excluded.clear();
+  for (const row of byId('sweep-list').children) {
+    row.classList.remove('excluded');
+    row.querySelector('.include-sweep').checked = true;
+  }
+  updateInclusion();
+  byId('sweep-list').children[current.sweep].querySelector('.include-sweep').focus();
   runAnalysis();
 });
 byId('clear-overlays').addEventListener('click', () => {
@@ -409,12 +472,17 @@ async function runAnalysis() {
   const plan = selectedStep();
   const scale = voltageScale(recording.channels[channel].unit);
   if (!plan || !scale) return;
+  const steps = plan.rows.filter(step => !current.excluded.has(step.sweep));
+  if (!steps.length) {
+    byId('step-summary').textContent = 'Include at least one sweep to run current-clamp analysis.';
+    return;
+  }
   const settings = getSpikeSettings();
   byId('step-summary').textContent = 'Analyzing sweeps…';
   const rows = [];
   let yieldAfter = 0;
   try {
-    for (const step of plan.rows) {
+    for (const step of steps) {
       if (performance.now() >= yieldAfter) {
         await new Promise(resolve => setTimeout(resolve, 0));
         if (revision !== analysisRevision) return;
