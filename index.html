@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="Browse whole-cell patch-clamp recordings locally in your browser.">
+  <title>Intrinsic Browser</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="header-inner">
+      <div class="brand"><span class="brand-icon" aria-hidden="true">∿</span><div>
+        <h1>Intrinsic Browser</h1><p>Whole-cell patch-clamp recordings</p>
+      </div></div>
+      <a href="https://github.com/KravitzLab/intrinsic_browser">GitHub ↗</a>
+    </div>
+  </header>
+  <main>
+    <aside class="sidebar">
+      <section class="panel load">
+        <h2>Load data</h2>
+        <div id="drop" class="drop">
+          <button id="open" type="button">Choose ABF files</button>
+          <span>or drop files here</span>
+          <input id="file-input" type="file" accept=".abf" multiple hidden>
+        </div>
+        <div class="load-footer">
+          <button id="demo" class="text-button" type="button">Try sample data</button>
+          <span>Files stay in this browser</span>
+        </div>
+        <div id="files"></div>
+        <p id="notice" role="status" aria-live="polite" hidden></p>
+      </section>
+      <section class="panel sweeps">
+        <div class="section-head"><h2>Sweeps</h2><span id="sweep-count" class="muted"></span></div>
+        <p id="sweep-help" class="muted">Open a recording to select sweeps.</p>
+        <div id="sweep-list"></div>
+        <button id="clear-overlays" class="text-button" type="button" hidden>Clear overlays</button>
+      </section>
+    </aside>
+    <div class="workspace">
+      <section class="panel traces">
+        <div class="trace-head">
+          <div><h2>Trace viewer</h2><p id="recording-meta" class="muted">Open an ABF file or try the sample data.</p></div>
+          <label class="channel">Channel <select id="channel" disabled><option>—</option></select></label>
+        </div>
+        <div class="plot">
+          <canvas id="trace" aria-label="Recording trace. Use the zoom buttons or drag horizontally to zoom." role="img"></canvas>
+          <div id="plot-empty" class="plot-empty">Open a recording to view the trace</div>
+        </div>
+        <div class="trace-controls">
+          <div class="zoom-controls" aria-label="Time axis controls">
+            <button id="zoom-in" type="button" aria-label="Zoom in" disabled>+</button>
+            <button id="zoom-out" type="button" aria-label="Zoom out" disabled>−</button>
+            <button id="reset" type="button" disabled>Reset zoom</button>
+            <span class="muted drag-help">Drag on the trace to zoom</span>
+          </div>
+          <button id="export" type="button" disabled>Download sweep CSV</button>
+        </div>
+      </section>
+      <section class="panel qc">
+        <div class="section-head"><h2>Sweep overview</h2><span id="qc-selection" class="muted"></span></div>
+        <dl id="metrics">
+          <div><dt>Duration</dt><dd id="duration">—</dd></div>
+          <div><dt>Mean</dt><dd id="mean">—</dd></div>
+          <div><dt>Minimum</dt><dd id="minimum">—</dd></div>
+          <div><dt>Maximum</dt><dd id="maximum">—</dd></div>
+          <div><dt>Finite samples</dt><dd id="finite">—</dd></div>
+        </dl>
+      </section>
+    </div>
+  </main>
+  <footer>Intrinsic Browser <span>v0.1.0</span></footer>
+</body>
+</html>

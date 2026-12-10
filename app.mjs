@@ -1,0 +1,304 @@
+import { readAbf } from './abf.mjs';
+import { createPlot } from './plot.mjs';
+
+const byId = id => document.getElementById(id);
+const canvas = byId('trace');
+const files = [];
+const format = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
+const overlayLimit = 12;
+let current;
+let samples;
+let visibleTraces = [];
+let fullDuration = 1;
+let range = [0, 1];
+let busy = false;
+
+const plot = createPlot(canvas, setRange);
+
+function notify(messages = []) {
+  const notice = byId('notice');
+  notice.textContent = messages.join('\n');
+  notice.hidden = !messages.length;
+}
+
+function shortNumber(value) {
+  if (Number.isFinite(value)) {
+    if (value !== 0 && Math.abs(value) < .001) return value.toExponential(2);
+    return format.format(value);
+  }
+  return '—';
+}
+
+function setRange(start, end) {
+  if (!(end > start)) return;
+  const span = Math.min(fullDuration, Math.max(end - start, 2 / current.recording.rate));
+  const left = Math.min(Math.max(0, (start + end - span) / 2), fullDuration - span);
+  range = [left, left + span];
+  renderPlot();
+}
+
+function renderPlot() {
+  const { recording, channel } = current;
+  const { name, unit } = recording.channels[channel];
+  plot({ rate: recording.rate, ylabel: unit ? `${name} (${unit})` : name, traces: visibleTraces, range });
+  const span = range[1] - range[0];
+  byId('zoom-in').disabled = span <= 2 / recording.rate;
+  byId('zoom-out').disabled = span >= fullDuration;
+  byId('reset').disabled = span >= fullDuration;
+}
+
+function renderSweep() {
+  const { recording, sweep, channel, overlays, cache } = current;
+  const { unit, name } = recording.channels[channel];
+  const visible = [...overlays].filter(index => index !== sweep);
+  visible.push(sweep);
+  for (const index of cache.keys()) {
+    if (!visible.includes(index)) cache.delete(index);
+  }
+  visibleTraces = visible.map(index => {
+    if (!cache.has(index)) cache.set(index, recording.readSweep(index, channel));
+    return { index, active: index === sweep, samples: cache.get(index) };
+  });
+  samples = cache.get(sweep);
+  fullDuration = visibleTraces.reduce((longest, { samples }) =>
+    Math.max(longest, Math.max(1, samples.length - 1) / recording.rate), 0);
+  range = [0, fullDuration];
+  renderPlot();
+
+  let count = 0;
+  let sum = 0;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const value of samples) {
+    if (!Number.isFinite(value)) continue;
+    count++;
+    sum += value;
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+  }
+  const metrics = { mean: sum / count, minimum: min, maximum: max };
+  for (const [key, value] of Object.entries(metrics)) {
+    byId(key).textContent = Number.isFinite(value) && unit ? `${shortNumber(value)} ${unit}` : shortNumber(value);
+  }
+  byId('duration').textContent = `${shortNumber(samples.length / recording.rate)} s`;
+  byId('finite').textContent = `${format.format(count)} / ${format.format(samples.length)}`;
+  byId('qc-selection').textContent = `Sweep ${sweep + 1} · ${name}`;
+}
+
+function renderSweeps(focus = false) {
+  const { recording, sweep, overlays } = current;
+  const list = byId('sweep-list');
+  const scrollTop = list.scrollTop;
+  const content = document.createDocumentFragment();
+  recording.sweeps.forEach((_, index) => {
+    const row = document.createElement('div');
+    row.className = index === sweep ? 'sweep-row active' : 'sweep-row';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = `Sweep ${index + 1}`;
+    button.setAttribute('aria-pressed', String(index === sweep));
+    button.addEventListener('click', () => activateSweep(index));
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.checked = overlays.has(index);
+    check.setAttribute('aria-label', `Overlay sweep ${index + 1}`);
+    check.disabled = !check.checked && overlays.size >= overlayLimit;
+    check.addEventListener('change', () => {
+      if (check.checked) overlays.add(index);
+      else overlays.delete(index);
+      updateOverlays();
+      renderSweep();
+    });
+    row.append(button, check);
+    content.append(row);
+  });
+  list.replaceChildren(content);
+  list.scrollTop = scrollTop;
+  byId('sweep-count').textContent = format.format(recording.sweeps.length);
+  byId('sweep-help').textContent = 'Select a sweep to inspect. Check boxes to overlay sweeps.';
+  updateOverlays();
+  if (focus) list.children[sweep].firstElementChild.focus();
+}
+
+function updateOverlays() {
+  const { overlays } = current;
+  const boxes = byId('sweep-list').querySelectorAll('input');
+  boxes.forEach((box, index) => {
+    box.checked = overlays.has(index);
+    box.disabled = !box.checked && overlays.size >= overlayLimit;
+  });
+  byId('clear-overlays').hidden = !overlays.size;
+  byId('clear-overlays').textContent = `Clear overlays (${overlays.size}/${overlayLimit})`;
+}
+
+function activateSweep(index) {
+  const list = byId('sweep-list');
+  const previous = list.children[current.sweep];
+  current.sweep = index;
+  previous.classList.remove('active');
+  previous.firstElementChild.setAttribute('aria-pressed', 'false');
+  const row = list.children[index];
+  row.classList.add('active');
+  row.firstElementChild.setAttribute('aria-pressed', 'true');
+  row.firstElementChild.focus();
+  renderSweep();
+}
+
+function renderFiles() {
+  byId('files').replaceChildren(...files.map(entry => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'file';
+    button.textContent = entry.name;
+    button.title = entry.name;
+    button.setAttribute('aria-pressed', String(entry === current));
+    button.addEventListener('click', () => activate(entry, true));
+    return button;
+  }));
+}
+
+function activate(entry, focus = false) {
+  if (current !== entry) current?.cache.clear();
+  current = entry;
+  const { recording, channel } = entry;
+  const channelSelect = byId('channel');
+  channelSelect.replaceChildren(...recording.channels.map(({ name, unit }, index) =>
+    new Option(unit ? `${name} (${unit})` : name, index)));
+  channelSelect.value = channel;
+  channelSelect.disabled = false;
+  const details = [entry.name, `ABF ${recording.version}`, `${shortNumber(recording.rate / 1000)} kHz`, recording.protocol];
+  byId('recording-meta').textContent = details.filter(Boolean).join(' · ');
+  byId('plot-empty').hidden = true;
+  byId('export').disabled = false;
+  canvas.classList.add('ready');
+  renderFiles();
+  renderSweeps();
+  renderSweep();
+  if (focus) byId('files').children[files.indexOf(entry)].focus({ preventScroll: true });
+}
+
+function newEntry(name, recording) {
+  return {
+    name, recording, sweep: 0, overlays: new Set(), cache: new Map(),
+    channel: Math.max(0, recording.channels.findIndex(item => /^m?v$/i.test(item.unit))),
+  };
+}
+
+async function runLoad(load) {
+  if (busy) return;
+  busy = true;
+  byId('open').disabled = true;
+  byId('demo').disabled = true;
+  notify();
+  try { await load(); }
+  catch (error) { notify([error.message]); }
+  finally {
+    busy = false;
+    byId('open').disabled = false;
+    byId('demo').disabled = false;
+  }
+}
+
+function loadFiles(incoming) {
+  if (!incoming.length) return;
+  return runLoad(async () => {
+    const errors = [];
+    let first;
+    for (const file of incoming) {
+      try {
+        const entry = newEntry(file.name, readAbf(await file.arrayBuffer()));
+        files.push(entry);
+        first ??= entry;
+      } catch (error) { errors.push(`${file.name}: ${error.message}`); }
+    }
+    if (first) activate(first);
+    notify(errors);
+  });
+}
+
+byId('demo').addEventListener('click', () => runLoad(async () => {
+  let entry = files.find(item => item.demo);
+  if (!entry) {
+    const { demoBuffer } = await import('./demo.mjs');
+    entry = newEntry('Synthetic current steps.abf', readAbf(demoBuffer()));
+    entry.demo = true;
+    files.push(entry);
+  }
+  activate(entry);
+}));
+byId('open').addEventListener('click', () => byId('file-input').click());
+byId('file-input').addEventListener('change', event => {
+  loadFiles(Array.from(event.target.files));
+  event.target.value = '';
+});
+const drop = byId('drop');
+drop.addEventListener('dragover', event => {
+  event.preventDefault();
+  drop.classList.add('dragging');
+});
+drop.addEventListener('dragleave', event => {
+  if (!drop.contains(event.relatedTarget)) drop.classList.remove('dragging');
+});
+drop.addEventListener('drop', event => {
+  event.preventDefault();
+  drop.classList.remove('dragging');
+  loadFiles(Array.from(event.dataTransfer.files));
+});
+window.addEventListener('dragover', event => {
+  if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+});
+window.addEventListener('drop', event => {
+  if (event.dataTransfer.files.length) event.preventDefault();
+});
+
+byId('channel').addEventListener('change', event => {
+  current.channel = Number(event.target.value);
+  current.cache.clear();
+  renderSweep();
+});
+byId('clear-overlays').addEventListener('click', () => {
+  current.overlays.clear();
+  updateOverlays();
+  renderSweep();
+  byId('sweep-list').children[current.sweep].firstElementChild.focus();
+});
+byId('sweep-list').addEventListener('keydown', event => {
+  const shift = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+  if (!shift || event.target.tagName !== 'BUTTON') return;
+  event.preventDefault();
+  const next = current.sweep + shift;
+  if (next >= 0 && next < current.recording.sweeps.length) activateSweep(next);
+});
+byId('zoom-in').addEventListener('click', () => {
+  const margin = (range[1] - range[0]) / 4;
+  setRange(range[0] + margin, range[1] - margin);
+});
+byId('zoom-out').addEventListener('click', () => {
+  const margin = (range[1] - range[0]) / 2;
+  setRange(range[0] - margin, range[1] + margin);
+});
+byId('reset').addEventListener('click', () => setRange(0, fullDuration));
+canvas.addEventListener('dblclick', () => {
+  if (current) setRange(0, fullDuration);
+});
+byId('export').addEventListener('click', () => {
+  const { name, unit } = current.recording.channels[current.channel];
+  const column = unit ? `${name} (${unit})` : name;
+  const safeColumn = /^[=+@\-\t\r\n]/.test(column) ? "'" + column : column;
+  const chunks = [`time_s,"${safeColumn.replaceAll('"', '""')}"\n`];
+  let rows = '';
+  samples.forEach((value, index) => {
+    rows += `${index / current.recording.rate},${Number.isFinite(value) ? value : ''}\n`;
+    if (index % 4096 === 4095) {
+      chunks.push(rows);
+      rows = '';
+    }
+  });
+  chunks.push(rows);
+  const url = URL.createObjectURL(new Blob(chunks, { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${current.name.replace(/\.abf$/i, '')}_sweep-${current.sweep + 1}_ch-${current.channel + 1}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
