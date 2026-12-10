@@ -2,7 +2,7 @@ import { readAbf } from './abf.mjs?v=0.5.0';
 import { createPlot } from './plot.mjs';
 import { afterhyperpolarization, analyzeStep, baselineQc, currentSteps, detectSpikes, frequencyCurrentSummary, spikeShape, voltageScale } from './analysis.mjs?v=0.6.2';
 import { fiPlot } from './fi-plot.mjs?v=0.6.1';
-import { spikeEventRows, spikeTableCsv } from './spike-table.mjs?v=0.6.3';
+import { spikeEventRows, spikeTableCsv } from './spike-table.mjs?v=0.6.4';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('trace');
@@ -17,8 +17,33 @@ let busy = false;
 let spikes = [];
 let stepPlans = [];
 let fiRows = [];
+let sweepRows = [];
 let spikeRows = [];
 let analysisRevision = 0;
+
+function activateAnalysisTab(tab, focus = false) {
+  for (const button of document.querySelectorAll('[role="tab"][id^="tab-"]')) {
+    const active = button === tab;
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+    byId(button.getAttribute('aria-controls')).hidden = !active;
+  }
+  if (focus) tab.focus();
+}
+
+for (const tab of document.querySelectorAll('[role="tab"][id^="tab-"]')) {
+  tab.addEventListener('click', () => activateAnalysisTab(tab));
+  tab.addEventListener('keydown', event => {
+    const tabs = [...document.querySelectorAll('[role="tab"][id^="tab-"]')];
+    const index = tabs.indexOf(tab);
+    const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length
+      : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
+        : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    activateAnalysisTab(tabs[next], true);
+  });
+}
 
 const plot = createPlot(canvas, setRange);
 
@@ -77,6 +102,7 @@ function renderSweep() {
   renderSpikes();
   renderPlot();
   if (fiRows.length) byId('fi-chart').replaceChildren(fiPlot(fiRows, sweep, activateSweep));
+  if (sweepRows.length || spikeRows.length) renderDataTable();
 
   let count = 0;
   let sum = 0;
@@ -413,12 +439,18 @@ function getSpikeSettings() {
 
 function clearAnalysis() {
   fiRows = [];
+  sweepRows = [];
   spikeRows = [];
   byId('fi-results').hidden = true;
-  byId('feature-results').hidden = true;
   byId('export-analysis').disabled = true;
   byId('export-spikes').disabled = true;
   byId('export-spikes').textContent = 'Download spike table CSV';
+  byId('spike-total-summary').textContent = '—';
+  byId('spike-height-summary').textContent = '—';
+  byId('spike-width-summary').textContent = '—';
+  byId('spike-rise-summary').textContent = '—';
+  byId('spike-decay-summary').textContent = '—';
+  renderDataTable();
   const scale = voltageScale(current.recording.channels[current.channel].unit);
   byId('step-summary').textContent = selectedStep()
     ? 'Shading marks the selected command epoch. Firing rate counts peaks within that epoch.'
@@ -454,11 +486,15 @@ for (const id of ['spike-threshold', 'minimum-peak', 'step-epoch']) {
   });
 }
 byId('show-spikes').addEventListener('change', renderPlot);
+byId('data-table-kind').addEventListener('change', renderDataTable);
 
 function showFiResults(rows) {
   fiRows = rows;
+  sweepRows = rows;
   spikeRows = rows.flatMap(row => row.spikeRows);
   updateSpikeExport();
+  updateSpikeOverviewFromSweeps(rows);
+  renderDataTable();
   const summary = frequencyCurrentSummary(rows);
   for (const [id, value, unit] of [
     ['rheobase-summary', summary.rheobasePa, 'pA'],
@@ -476,36 +512,7 @@ function showFiResults(rows) {
   const missing = valid.length < rows.length ? ` ${rows.length - valid.length} steps contain missing samples.` : '';
   byId('step-summary').textContent = `${firingSummary}${missing} Passive measurements use nonspiking hyperpolarizing steps. Fit R² describes the membrane time constant fit.`;
   byId('fi-chart').replaceChildren(fiPlot(rows, current.sweep, activateSweep));
-  const table = document.createDocumentFragment();
-  for (const row of rows) {
-    const tr = document.createElement('tr');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = `Sweep ${row.sweep + 1}`;
-    button.addEventListener('click', () => activateSweep(row.sweep));
-    tr.insertCell().append(button);
-    const values = [row.deltaPa, row.count, row.rate, row.peakRateHz, row.resistance, row.tauMs, row.tauR2, row.sagRatio];
-    for (const value of values) tr.insertCell().textContent = shortNumber(value);
-    table.append(tr);
-  }
-  byId('fi-rows').replaceChildren(table);
   byId('fi-results').hidden = false;
-  const featureTable = document.createDocumentFragment();
-  for (const row of rows) {
-    const tr = document.createElement('tr');
-    const button = document.createElement('button');
-    button.type = 'button'; button.textContent = 'Sweep ' + (row.sweep + 1);
-    button.addEventListener('click', () => activateSweep(row.sweep));
-    tr.insertCell().append(button);
-    tr.insertCell().textContent = shortNumber(row.deltaPa);
-    tr.insertCell().textContent = String(row.shapeCount ?? 0);
-    for (const key of ['meanHeightMv', 'meanWidthMs', 'meanRiseMs', 'meanDecayMs', 'meanAhpDepthMv', 'mahpDeltaMv', 'sahpDeltaMv']) {
-      tr.insertCell().textContent = shortNumber(row[key]);
-    }
-    featureTable.append(tr);
-  }
-  byId('feature-rows').replaceChildren(featureTable);
-  byId('feature-results').hidden = false;
   byId('export-analysis').disabled = false;
 }
 
@@ -514,6 +521,122 @@ function updateSpikeExport() {
   byId('export-spikes').textContent = spikeRows.length
     ? `Download spike table CSV (${format.format(spikeRows.length)})`
     : 'Download spike table CSV';
+}
+
+function setSpikeOverview(count, averages) {
+  byId('spike-total-summary').textContent = format.format(count);
+  for (const [id, key, unit] of [
+    ['spike-height-summary', 'height', 'mV'],
+    ['spike-width-summary', 'width', 'ms'],
+    ['spike-rise-summary', 'rise', 'ms'],
+    ['spike-decay-summary', 'decay', 'ms'],
+  ]) {
+    const value = averages[key];
+    byId(id).textContent = Number.isFinite(value) ? `${shortNumber(value)} ${unit}` : '—';
+  }
+}
+
+function updateSpikeOverviewFromSweeps(rows) {
+  const total = rows.reduce((sum, row) => sum + row.shapeCount, 0);
+  const fields = [
+    ['height', 'meanHeightMv'], ['width', 'meanWidthMs'],
+    ['rise', 'meanRiseMs'], ['decay', 'meanDecayMs'],
+  ];
+  const averages = Object.fromEntries(fields.map(([key, field]) => {
+    let weighted = 0, weight = 0;
+    for (const row of rows) {
+      if (row.shapeCount && Number.isFinite(row[field])) {
+        weighted += row[field] * row.shapeCount;
+        weight += row.shapeCount;
+      }
+    }
+    return [key, weight ? weighted / weight : NaN];
+  }));
+  byId('spike-analysis-help').textContent = 'Population summaries use spikes detected during the selected current step. Individual events and sweep-level results are in the Data table tab.';
+  setSpikeOverview(total, averages);
+}
+
+function updateSpikeOverviewFromEvents(events) {
+  const averages = {
+    height: 'heightMv', width: 'widthMs', rise: 'riseMs', decay: 'decayMs',
+  };
+  const values = Object.fromEntries(Object.entries(averages).map(([key, field]) => {
+    const finite = events.map(event => event[field]).filter(Number.isFinite);
+    return [key, finite.length ? finite.reduce((sum, value) => sum + value, 0) / finite.length : NaN];
+  }));
+  byId('spike-analysis-help').textContent = 'Population summaries use detected spikes across included sweeps. Individual events are in the Data table tab.';
+  setSpikeOverview(events.length, values);
+}
+
+function renderDataTable() {
+  const selector = byId('data-table-kind');
+  if (!selector) return;
+  const hasSweepResults = sweepRows.length > 0;
+  const options = hasSweepResults
+    ? [['sweeps', 'Sweep results'], ['spikes', 'Individual spikes']]
+    : [['spikes', 'Individual spikes']];
+  selector.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
+  selector.hidden = options.length === 1;
+  if (!options.some(([value]) => value === selector.value)) selector.value = options[0][0];
+
+  const headings = selector.value === 'sweeps'
+    ? [
+      ['Sweep', null], ['Step (pA)', 'deltaPa'], ['Spikes', 'count'], ['Rate (Hz)', 'rate'],
+      ['Peak rate (Hz)', 'peakRateHz'], ['Rin (MΩ)', 'resistance'], ['τ (ms)', 'tauMs'],
+      ['Fit R²', 'tauR2'], ['Sag ratio', 'sagRatio'], ['Mean height (mV)', 'meanHeightMv'],
+      ['Half-width (ms)', 'meanWidthMs'], ['Rise (ms)', 'meanRiseMs'], ['Decay (ms)', 'meanDecayMs'],
+      ['Fast AHP (mV)', 'meanAhpDepthMv'], ['mAHP Δ (mV)', 'mahpDeltaMv'],
+      ['mAHP time (ms)', 'mahpTimeMs'], ['sAHP Δ (mV)', 'sahpDeltaMv'], ['sAHP time (ms)', 'sahpTimeMs'],
+    ]
+    : [
+      ['Recording', 'recording'], ['Sweep', 'sweep'], ['Spike', 'spikeIndex'], ['Epoch', 'epoch'],
+      ['Step (pA)', 'stepCurrentPa'], ['During step', 'duringStep'], ['Peak time (s)', 'peakTimeS'],
+      ['Latency (ms)', 'timeFromStepOnsetMs'], ['Threshold time (s)', 'thresholdTimeS'],
+      ['Threshold (mV)', 'thresholdMv'], ['Peak (mV)', 'peakMv'], ['Trough time (s)', 'troughTimeS'],
+      ['Trough (mV)', 'troughMv'], ['Height (mV)', 'heightMv'], ['Half-width (ms)', 'widthMs'],
+      ['AHP depth (mV)', 'ahpDepthMv'], ['Rise (ms)', 'riseMs'], ['Decay (ms)', 'decayMs'],
+      ['Upstroke (mV/ms)', 'upstrokeMvMs'], ['Downstroke (mV/ms)', 'downstrokeMvMs'],
+      ['ISI (ms)', 'isiFromPreviousMs'],
+    ];
+  const records = selector.value === 'sweeps' ? sweepRows : spikeRows;
+  const displayLimit = 500;
+  const visible = records.slice(0, displayLimit);
+  byId('data-table-head').replaceChildren(
+    Object.assign(document.createElement('tr'), {
+      innerHTML: headings.map(([label]) => `<th scope="col">${label}</th>`).join(''),
+    }),
+  );
+  const body = document.createDocumentFragment();
+  for (const record of visible) {
+    const tr = document.createElement('tr');
+    for (const [label, key] of headings) {
+      const cell = tr.insertCell();
+      if (selector.value === 'sweeps' && !key) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = `Sweep ${record.sweep + 1}`;
+        button.addEventListener('click', () => activateSweep(record.sweep));
+        cell.append(button);
+      } else if (selector.value === 'spikes' && key === 'duringStep') {
+        cell.textContent = record[key] ? 'Yes' : 'No';
+      } else if (selector.value === 'spikes' && key === 'sweep') {
+        cell.textContent = String(record[key]);
+      } else if (selector.value === 'spikes' && key === 'spikeIndex') {
+        cell.textContent = String(record[key]);
+      } else if (selector.value === 'spikes' && ['recording', 'epoch'].includes(key)) {
+        cell.textContent = record[key] || '—';
+      } else {
+        cell.textContent = shortNumber(record[key]);
+      }
+    }
+    body.append(tr);
+  }
+  byId('data-table-body').replaceChildren(body);
+  const label = selector.value === 'sweeps' ? 'sweep results' : 'individual spike events';
+  const shown = visible.length;
+  byId('data-table-summary').textContent = records.length
+    ? `Showing ${format.format(shown)} of ${format.format(records.length)} ${label}.${records.length > displayLimit ? ' The CSV export includes every row.' : ''}`
+    : selector.value === 'sweeps' ? 'No sweep results are available for this recording.' : 'No spikes were detected in the included sweeps.';
 }
 
 async function runAnalysis() {
@@ -585,8 +708,11 @@ async function runAnalysis() {
     else {
       spikeRows = rows.flatMap(row => row.spikeRows);
       updateSpikeExport();
+      updateSpikeOverviewFromEvents(spikeRows);
+      renderDataTable();
       const included = rows.length;
-      byId('step-summary').textContent = `Detected ${format.format(spikeRows.length)} spikes across ${format.format(included)} included sweeps. Use Download spike table CSV for individual measurements.`;
+      byId('spike-summary').textContent = `Detected ${format.format(spikeRows.length)} spikes across ${format.format(included)} included sweeps.`;
+      byId('step-summary').textContent = 'No supported current-step command found. Spike detection is available for the full sweep; use the Data table tab to view or export measurements.';
     }
   } catch (error) {
     if (revision === analysisRevision) byId('step-summary').textContent = 'Analysis failed: ' + error.message;

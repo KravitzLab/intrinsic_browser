@@ -114,6 +114,16 @@ dd { margin-top: 3px; font-size: 15px; font-weight: 650; font-variant-numeric: t
 .analysis-options input[type="number"] { width: 70px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; font: inherit; }
 .analysis-options input[type="checkbox"] { accent-color: var(--accent); }
 .analysis-options select { max-width: min(240px, 65vw); }
+.analysis-tabs { display: flex; gap: 5px; overflow-x: auto; border-bottom: 1px solid var(--border); padding: 0 0 8px; scrollbar-width: thin; }
+.analysis-tabs button { flex: 0 0 auto; border-color: transparent; background: transparent; color: var(--muted); font-weight: 600; }
+.analysis-tabs button[aria-selected="true"] { color: var(--accent); background: var(--accent-soft); border-color: var(--border); }
+.analysis-panel { min-width: 0; }
+#spike-summary-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 14px; }
+#spike-summary-metrics div { background: var(--page); border-radius: 6px; padding: 9px; }
+#spike-summary-metrics dd { font-size: 14px; }
+#panel-data-table .analysis-options { justify-content: flex-start; }
+.data-table-scroll { max-height: min(62vh, 680px); }
+.data-table-scroll table { min-width: 100%; }
 #step-summary:empty { display: none; }
 #fi-results { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
 #fi-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 7px; }

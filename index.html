@@ -14,8 +14,8 @@
       }
     } catch {}
   </script>
-  <link rel="stylesheet" href="styles.css?v=0.6.2">
-  <script type="module" src="app.mjs?v=0.6.3"></script>
+  <link rel="stylesheet" href="styles.css?v=0.6.4">
+  <script type="module" src="app.mjs?v=0.6.4"></script>
 </head>
 <body>
   <header class="top">
@@ -34,7 +34,7 @@
       <div class="header-right">
         <p>Experimental data are processed in your browser and never uploaded to the cloud.</p>
         <div class="source-row">
-          <span class="version">v0.6.3</span>
+          <span class="version">v0.6.4</span>
           <a class="repo-link" href="https://github.com/KravitzLab/intrinsic_browser">View source code <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.52 7.52 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.19.06.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
         </div>
       </div>
@@ -135,48 +135,59 @@
           <p id="baseline-window" class="muted" hidden></p>
         </section>
       </div>
-      <section class="panel analysis" aria-labelledby="analysis-title">
-        <div class="section-head"><h2 id="analysis-title">Current-clamp analysis</h2></div>
-        <div class="analysis-options">
-          <label><input id="show-spikes" type="checkbox" checked disabled> Mark spike peaks</label>
-          <label>dV/dt threshold (mV/ms) <input id="spike-threshold" type="number" min="1" max="1000" step="1" value="20" disabled></label>
-          <label>Minimum peak (mV) <input id="minimum-peak" type="number" min="-150" max="150" step="1" value="-20" disabled></label>
+      <section class="panel analysis" aria-label="Analysis views">
+        <div class="analysis-tabs" role="tablist" aria-label="Analysis views">
+          <button id="tab-current-clamp" role="tab" type="button" aria-selected="true" aria-controls="panel-current-clamp">Current clamp</button>
+          <button id="tab-spike-analysis" role="tab" type="button" aria-selected="false" aria-controls="panel-spike-analysis" tabindex="-1">Spike analysis</button>
+          <button id="tab-data-table" role="tab" type="button" aria-selected="false" aria-controls="panel-data-table" tabindex="-1">Data table</button>
         </div>
-        <p id="spike-summary" class="muted" role="status">Open a voltage recording to detect spikes.</p>
-        <div class="analysis-options">
-          <label>Current step <select id="step-epoch" disabled><option>—</option></select></label>
-          <button id="export-analysis" type="button" disabled>Download analysis CSV</button>
-          <button id="export-spikes" type="button" disabled>Download spike table CSV</button>
+        <div id="panel-current-clamp" class="analysis-panel" role="tabpanel" aria-labelledby="tab-current-clamp" tabindex="0">
+          <div class="analysis-options">
+            <label>Current step <select id="step-epoch" disabled><option>—</option></select></label>
+          </div>
+          <p id="step-summary" class="muted" role="status"></p>
+          <div id="fi-results" hidden>
+            <div id="fi-chart"></div>
+            <dl id="fi-summary" aria-label="Recording-level F-I summary">
+              <div><dt>Rheobase</dt><dd id="rheobase-summary">—</dd></div>
+              <div><dt>F–I slope</dt><dd id="fi-slope-summary">—</dd></div>
+              <div><dt>Slope fit R²</dt><dd id="fi-r2-summary">—</dd></div>
+              <div><dt>Maximum mean rate</dt><dd id="max-rate-summary">—</dd></div>
+              <div><dt>Maximum instantaneous rate</dt><dd id="instant-rate-summary">—</dd></div>
+            </dl>
+            <p id="fi-fit-points" class="muted"></p>
+          </div>
         </div>
-        <p id="step-summary" class="muted" role="status"></p>
-        <p class="muted">The spike table contains one row per detected spike in each included sweep.</p>
-        <div id="fi-results" hidden>
-          <div id="fi-chart"></div>
-          <dl id="fi-summary" aria-label="Recording-level F-I summary">
-            <div><dt>Rheobase</dt><dd id="rheobase-summary">—</dd></div>
-            <div><dt>F–I slope</dt><dd id="fi-slope-summary">—</dd></div>
-            <div><dt>Slope fit R²</dt><dd id="fi-r2-summary">—</dd></div>
-            <div><dt>Maximum mean rate</dt><dd id="max-rate-summary">—</dd></div>
-            <div><dt>Maximum instantaneous rate</dt><dd id="instant-rate-summary">—</dd></div>
+        <div id="panel-spike-analysis" class="analysis-panel" role="tabpanel" aria-labelledby="tab-spike-analysis" tabindex="0" hidden>
+          <div class="analysis-options">
+            <label><input id="show-spikes" type="checkbox" checked disabled> Mark spike peaks</label>
+            <label>dV/dt threshold (mV/ms) <input id="spike-threshold" type="number" min="1" max="1000" step="1" value="20" disabled></label>
+            <label>Minimum peak (mV) <input id="minimum-peak" type="number" min="-150" max="150" step="1" value="-20" disabled></label>
+          </div>
+          <p id="spike-summary" class="muted" role="status">Open a voltage recording to detect spikes.</p>
+          <p id="spike-analysis-help" class="muted">Population summaries below use spikes found during the selected current step. Individual events and sweep-level results are in the Data table tab.</p>
+          <dl id="spike-summary-metrics">
+            <div><dt>Detected spikes</dt><dd id="spike-total-summary">—</dd></div>
+            <div><dt>Mean height</dt><dd id="spike-height-summary">—</dd></div>
+            <div><dt>Mean half-width</dt><dd id="spike-width-summary">—</dd></div>
+            <div><dt>Mean rise time</dt><dd id="spike-rise-summary">—</dd></div>
+            <div><dt>Mean decay time</dt><dd id="spike-decay-summary">—</dd></div>
           </dl>
-          <p id="fi-fit-points" class="muted"></p>
-          <div class="fi-table">
+        </div>
+        <div id="panel-data-table" class="analysis-panel" role="tabpanel" aria-labelledby="tab-data-table" tabindex="0" hidden>
+          <div class="analysis-options">
+            <label>Table <select id="data-table-kind"><option value="sweeps">Sweep results</option><option value="spikes">Individual spikes</option></select></label>
+            <button id="export-analysis" type="button" disabled>Download sweep analysis CSV</button>
+            <button id="export-spikes" type="button" disabled>Download spike table CSV</button>
+          </div>
+          <p id="data-table-summary" class="muted">Load a recording to view its analysis tables.</p>
+          <div class="fi-table data-table-scroll">
             <table>
-              <thead><tr><th scope="col">Sweep</th><th scope="col">Step (pA)</th><th scope="col">Spikes</th><th scope="col">Rate (Hz)</th><th scope="col">Peak rate (Hz)</th><th scope="col">R<sub>in</sub> (MΩ)</th><th scope="col">τ (ms)</th><th scope="col">Fit R²</th><th scope="col">Sag ratio</th></tr></thead>
-              <tbody id="fi-rows"></tbody>
+              <thead id="data-table-head"></thead>
+              <tbody id="data-table-body"></tbody>
             </table>
           </div>
         </div>
-        <section id="feature-results" class="feature-results" hidden aria-labelledby="feature-title">
-          <h3 id="feature-title">Spike shape and afterhyperpolarization</h3>
-          <p class="muted">Spike measures are averages for spikes detected during the selected current step. Medium and slow AHP are 2 kHz zero-phase filtered minima after current turns off, relative to the pre-step baseline. AHP windows overlap.</p>
-          <div class="fi-table">
-            <table>
-              <thead><tr><th scope="col">Sweep</th><th scope="col">Step (pA)</th><th scope="col">Spikes</th><th scope="col">Height (mV)</th><th scope="col">Half-width (ms)</th><th scope="col">Rise (ms)</th><th scope="col">Decay (ms)</th><th scope="col">Fast AHP (mV)</th><th scope="col">mAHP Δ (mV)</th><th scope="col">sAHP Δ (mV)</th></tr></thead>
-              <tbody id="feature-rows"></tbody>
-            </table>
-          </div>
-        </section>
       </section>
     </div>
   </main>
