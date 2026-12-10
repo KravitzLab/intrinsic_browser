@@ -148,6 +148,27 @@ export function createPlot(canvas, onZoom) {
       ctx.arc(x(time), y(active[peak]), 3, 0, 2 * Math.PI);
       ctx.fill();
     }
+    const selectedPeak = state.selectedSpike;
+    if (Number.isInteger(selectedPeak) && selectedPeak >= 0 && selectedPeak < active.length) {
+      const time = selectedPeak / state.rate;
+      const value = active[selectedPeak];
+      if (time >= start && time <= end && Number.isFinite(value)) {
+        ctx.save();
+        ctx.strokeStyle = color('--accent');
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x(time), box.top);
+        ctx.lineTo(x(time), bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x(time), y(value), 7, 0, 2 * Math.PI);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     if (drag) {
       ctx.globalAlpha = 1;
       ctx.fillStyle = '#7963df33';

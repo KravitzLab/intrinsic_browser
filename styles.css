@@ -114,6 +114,9 @@ dd { margin-top: 3px; font-size: 15px; font-weight: 650; font-variant-numeric: t
 .analysis-options input[type="number"] { width: 70px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; font: inherit; }
 .analysis-options input[type="checkbox"] { accent-color: var(--accent); }
 .analysis-options select { max-width: min(240px, 65vw); }
+.table-kind { display: inline-flex; gap: 4px; }
+.table-kind button { border-color: transparent; background: transparent; color: var(--muted); }
+.table-kind button[aria-pressed="true"] { border-color: var(--border); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .analysis-tabs { display: flex; gap: 5px; overflow-x: auto; border-bottom: 1px solid var(--border); padding: 0 0 8px; scrollbar-width: thin; }
 .analysis-tabs button { flex: 0 0 auto; border-color: transparent; background: transparent; color: var(--muted); font-weight: 600; }
 .analysis-tabs button[aria-selected="true"] { color: var(--accent); background: var(--accent-soft); border-color: var(--border); }

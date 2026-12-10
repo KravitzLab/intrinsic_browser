@@ -1,5 +1,5 @@
 import { readAbf } from './abf.mjs?v=0.5.0';
-import { createPlot } from './plot.mjs';
+import { createPlot } from './plot.mjs?v=0.6.5';
 import { afterhyperpolarization, analyzeStep, baselineQc, currentSteps, detectSpikes, frequencyCurrentSummary, spikeShape, voltageScale } from './analysis.mjs?v=0.6.2';
 import { fiPlot } from './fi-plot.mjs?v=0.6.1';
 import { spikeEventRows, spikeTableCsv } from './spike-table.mjs?v=0.6.4';
@@ -19,6 +19,7 @@ let stepPlans = [];
 let fiRows = [];
 let sweepRows = [];
 let spikeRows = [];
+let selectedSpike = null;
 let analysisRevision = 0;
 
 function activateAnalysisTab(tab, focus = false) {
@@ -75,6 +76,7 @@ function renderPlot() {
   plot({
     rate: recording.rate, ylabel: unit ? `${name} (${unit})` : name, traces: visibleTraces, range,
     spikes: byId('show-spikes').checked ? spikes : [],
+    selectedSpike: selectedSpike?.sweep === current.sweep ? selectedSpike.peak : null,
     step: voltageScale(unit) && selectedStep()?.rows[current.sweep],
   });
   const span = range[1] - range[0];
@@ -226,6 +228,7 @@ function updateOverlays() {
 }
 
 function activateSweep(index) {
+  selectedSpike = null;
   const list = byId('sweep-list');
   const previous = list.children[current.sweep];
   current.sweep = index;
@@ -438,6 +441,7 @@ function getSpikeSettings() {
 }
 
 function clearAnalysis() {
+  selectedSpike = null;
   fiRows = [];
   sweepRows = [];
   spikeRows = [];
@@ -486,7 +490,12 @@ for (const id of ['spike-threshold', 'minimum-peak', 'step-epoch']) {
   });
 }
 byId('show-spikes').addEventListener('change', renderPlot);
-byId('data-table-kind').addEventListener('change', renderDataTable);
+for (const button of byId('data-table-kind').querySelectorAll('[data-kind]')) {
+  button.addEventListener('click', () => {
+    byId('data-table-kind').dataset.value = button.dataset.kind;
+    renderDataTable();
+  });
+}
 
 function showFiResults(rows) {
   fiRows = rows;
@@ -570,16 +579,12 @@ function updateSpikeOverviewFromEvents(events) {
 
 function renderDataTable() {
   const selector = byId('data-table-kind');
-  if (!selector) return;
-  const hasSweepResults = sweepRows.length > 0;
-  const options = hasSweepResults
-    ? [['sweeps', 'Sweep results'], ['spikes', 'Individual spikes']]
-    : [['spikes', 'Individual spikes']];
-  selector.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
-  selector.hidden = options.length === 1;
-  if (!options.some(([value]) => value === selector.value)) selector.value = options[0][0];
+  const kind = selector.dataset.value || 'sweeps';
+  for (const button of selector.querySelectorAll('[data-kind]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.kind === kind));
+  }
 
-  const headings = selector.value === 'sweeps'
+  const headings = kind === 'sweeps'
     ? [
       ['Sweep', null], ['Step (pA)', 'deltaPa'], ['Spikes', 'count'], ['Rate (Hz)', 'rate'],
       ['Peak rate (Hz)', 'peakRateHz'], ['Rin (MΩ)', 'resistance'], ['τ (ms)', 'tauMs'],
@@ -598,7 +603,7 @@ function renderDataTable() {
       ['Upstroke (mV/ms)', 'upstrokeMvMs'], ['Downstroke (mV/ms)', 'downstrokeMvMs'],
       ['ISI (ms)', 'isiFromPreviousMs'],
     ];
-  const records = selector.value === 'sweeps' ? sweepRows : spikeRows;
+  const records = kind === 'sweeps' ? sweepRows : spikeRows;
   const displayLimit = 500;
   const visible = records.slice(0, displayLimit);
   byId('data-table-head').replaceChildren(
@@ -611,19 +616,22 @@ function renderDataTable() {
     const tr = document.createElement('tr');
     for (const [label, key] of headings) {
       const cell = tr.insertCell();
-      if (selector.value === 'sweeps' && !key) {
+      if (kind === 'sweeps' && !key) {
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = `Sweep ${record.sweep + 1}`;
         button.addEventListener('click', () => activateSweep(record.sweep));
         cell.append(button);
-      } else if (selector.value === 'spikes' && key === 'duringStep') {
+      } else if (kind === 'spikes' && ['sweep', 'spikeIndex'].includes(key)) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = key === 'sweep' ? `Sweep ${record.sweep}` : `Spike ${record.spikeIndex}`;
+        button.title = `Show spike ${record.spikeIndex} in sweep ${record.sweep}`;
+        button.addEventListener('click', () => activateSpike(record));
+        cell.append(button);
+      } else if (kind === 'spikes' && key === 'duringStep') {
         cell.textContent = record[key] ? 'Yes' : 'No';
-      } else if (selector.value === 'spikes' && key === 'sweep') {
-        cell.textContent = String(record[key]);
-      } else if (selector.value === 'spikes' && key === 'spikeIndex') {
-        cell.textContent = String(record[key]);
-      } else if (selector.value === 'spikes' && ['recording', 'epoch'].includes(key)) {
+      } else if (kind === 'spikes' && ['recording', 'epoch'].includes(key)) {
         cell.textContent = record[key] || '—';
       } else {
         cell.textContent = shortNumber(record[key]);
@@ -632,11 +640,21 @@ function renderDataTable() {
     body.append(tr);
   }
   byId('data-table-body').replaceChildren(body);
-  const label = selector.value === 'sweeps' ? 'sweep results' : 'individual spike events';
+  const label = kind === 'sweeps' ? 'sweep results' : 'individual spike events';
   const shown = visible.length;
   byId('data-table-summary').textContent = records.length
     ? `Showing ${format.format(shown)} of ${format.format(records.length)} ${label}.${records.length > displayLimit ? ' The CSV export includes every row.' : ''}`
-    : selector.value === 'sweeps' ? 'No sweep results are available for this recording.' : 'No spikes were detected in the included sweeps.';
+    : kind === 'sweeps' ? 'No sweep results are available for this recording.' : 'No spikes were detected in the included sweeps.';
+}
+
+function activateSpike(record) {
+  const sweep = record.sweep - 1;
+  activateSweep(sweep);
+  const peak = Math.round(record.peakTimeS * current.recording.rate);
+  selectedSpike = { sweep, peak };
+  const time = peak / current.recording.rate;
+  setRange(Math.max(0, time - .05), Math.min(fullDuration, time + .05));
+  canvas.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 async function runAnalysis() {
